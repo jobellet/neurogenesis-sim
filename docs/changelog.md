@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- EF1 racing (`neurogenesis.evolution.racing`, `racing_cost`, `finalists`): two-step evaluation of a population;
+  neutral parameters = the plain evaluation; deterministic (`tests/test_evolution_racing.py`). Roadmap: Phase EF.
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells
