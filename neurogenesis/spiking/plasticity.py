@@ -307,8 +307,10 @@ class BTSPRule:
     it, after a single event (Bittner et al. 2017, Science 357:1033-1036); the same event depresses inputs that are
     already strong (Milstein et al. 2021, eLife 10:e73046).
     Model (after Milstein et al. 2021): a presynaptic eligibility trace ET (each arriving spike adds 1, decay `tau_et`
-    ms) and a postsynaptic instructive signal IS (each plateau adds 1, decay `tau_is` ms); per tick
+    ms) and a postsynaptic instructive signal IS (each plateau adds 1, decay `tau_is` ms); per tick::
+
         dw = eta * ET * IS[post] * (k_plus * (w_max - w) - k_minus * w)
+
     so the weight moves towards w* = k_plus w_max / (k_plus + k_minus): weak inputs grow, strong ones shrink. Plateaus are
     given by the caller (e.g. a dendritic threshold, an instructive input, or a neuromodulator burst). `eta` 0 = no-op.
     Weights keep their sign (Dale): the rule acts on magnitudes.
