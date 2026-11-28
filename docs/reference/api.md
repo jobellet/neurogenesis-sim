@@ -58,6 +58,9 @@ Generated from the docstrings of the installed package.
 .. automodule:: neurogenesis.evolution.quality_diversity
    :members: evolve_qd, Archive, CMAEmitter
 
+.. automodule:: neurogenesis.evolution.racing
+   :members: racing, racing_cost, finalists
+
 .. automodule:: neurogenesis.modules
    :members: Module, compose
 ```

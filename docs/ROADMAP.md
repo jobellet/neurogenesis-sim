@@ -472,6 +472,20 @@ field or fit can replace; values are about the cited species and ages, and resul
 - **F5** delay limit of 31 ticks: done (#35).
 - **F6** `refine_by_activity` correctness and sign preservation: done (#37).
 
+### Phase EF: efficiency of evolution (proposed 2026-11-28)
+Measured on a downstream study (gene-built spiking networks, 64 genomes x 6-18 lives of 150-300 s per generation): the
+simulation of the networks is > 95 % of a generation on a CPU node and ~85 % on a GPU; development ~13 % on a GPU node;
+one 32-core CPU node is ~19 times slower than one GPU on this workload. Each item: off by default, neutral parameters =
+no-op, deterministic, tested, with its measured gain.
+
+| id | item | expected gain | status |
+|---|---|---|---|
+| EF1 | `racing`: two-step evaluation (all genomes on a few seeds, the best fraction on all) in `neurogenesis.evolution` | simulated time x 0.33-0.48 (checked on 3 finished runs: elites kept or replaced only within overlapping intervals) | this PR |
+| EF2 | early stop of hopeless evaluations (a callback that ends a life still at chance) | small for short lives | proposed |
+| EF3 | adaptive mutation steps (1/5 success rule; per-gene steps) for `evolve` | fewer generations (to be measured) | proposed |
+| EF4 | batched CPU path for populations (all genomes x lives at once on CPU cores, JAX / Numba), equivalence with the GPU path | uses CPU partitions; ~1/19 of a GPU per 32-core node | proposed |
+| EF5 | development overlap (develop generation g+1 while g is simulated) and a profiling helper (`neurogenesis.performance`) | ~13 % of a GPU generation | proposed |
+
 ### Phase E: learning and optimisation
 
 **E1. Plasticity component.**
