@@ -378,3 +378,25 @@ def test_retinocollicular_knockin_energy_model_cli(tmp_path):
     assert stats["model"] == "energy" and stats["energy_settings"]["steps_per_target"] == 300
     wt = np.asarray(stats["results"]["WT"]["per_seed"][0]["tz"], float)[:, 1]
     assert wt[0] > wt[-1] + 0.3
+
+
+def test_two_maps_collapse_finds_where_two_clusters_merge():
+    """two_maps_collapse (method of Hjorth et al. 2015): strips with two well separated target clusters count as two
+    maps; the collapse point is the first strip with one cluster."""
+    sys.path.insert(0, str(ROOT))
+    from examples.retinocollicular_knockin import two_maps_collapse
+    from neurogenesis.tissue import SparseConnectivity, Tissue
+    n = 400
+    rx = (np.arange(n) + 0.5) / n
+    t = Tissue.empty()
+    t.add_cells(n + 100, positions=np.r_[np.c_[rx, np.zeros((n, 2))], np.c_[np.linspace(0, 1, 100), np.zeros(100), np.full(100, 10.0)]],
+                region=np.repeat([0, 1], [n, 100]))
+    pre, post = [], []
+    for i, x in enumerate(rx):                                   # two clusters 0.4 apart below x = 0.6, one above
+        targets = [20, 21, 60, 61] if x < 0.6 else [40, 41, 42, 43]
+        pre += [i] * 4
+        post += [n + j for j in targets]
+    t.connectivity = SparseConnectivity(np.array(pre, np.int32), np.array(post, np.int32), np.ones(len(pre), np.int32),
+                                        np.ones(len(pre), np.int32))
+    cp, flags = two_maps_collapse(t, n_bins=20)
+    assert 0.6 <= cp <= 0.65 and flags[:12] == [1.0] * 12 and flags[12:] == [0.0] * 8

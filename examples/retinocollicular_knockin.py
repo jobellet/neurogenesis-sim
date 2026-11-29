@@ -331,7 +331,8 @@ def refine(tissue, seed, cfg=None, waves_only_region=0):
 # the retinal correlation length b 0.11 fitted to measured waves (Stafford et al. 2009, Neuron) and collicular kernel
 # a 0.03, 10000 proposal steps per collicular cell, about 2000 RGCs (disc) and 2025 collicular cells.
 ENERGY = dict(alpha=90.0, beta=135.0, epha_norm=3.54, gamma=0.05 / 8, b=0.11, a=0.03, steps_per_target=10000,
-              max_connections=100, n_ret=50, n_sc=45, reverse=0.0, sc_outline=False)
+              max_connections=100, n_ret=50, n_sc=45, reverse=0.0, sc_outline=False, ki_scale=1.0, epha_steep=1.0,
+              ephrin_steep=1.0)
 
 
 def wire(tissue, seed, cfg=None):
@@ -355,20 +356,80 @@ def wire(tissue, seed, cfg=None):
     return st.run(tissue, {}, {}, np.random.default_rng([seed, 2006]))
 
 
+def two_maps_collapse(tissue, n_bins=50, sep=1.5, min_ratio=0.05):
+    """Collapse point by the method of Hjorth et al. (2015, locateCollapsePoint), which does not use the knock-in
+    labels: the retina is cut into `n_bins` strips along x; in each strip, the collicular positions (x) of the strip's
+    synapses (one entry per synapse, units ignored, as there) are split into two clusters; the strip has two maps if
+    the cluster means differ by more than sep * (SD1 + SD2) and the smaller cluster holds more than `min_ratio` of
+    the larger. The split is the exact 1D two-means optimum (sort, best of all cut points), deterministic where the
+    reference used random k-means. Returns (collapse x: centre of the first strip from nasal with one map, inf if all
+    strips have two maps, 0 if none has; per-strip flags)."""
+    c = tissue.connectivity
+    nr = int((tissue.region == 0).sum())
+    m = (tissue.region[c.pre] == 0) & (tissue.region[c.post] == 1)
+    rx, sx = tissue.positions[c.pre[m], 0], tissue.positions[c.post[m], 0]
+    edges = np.linspace(tissue.positions[:nr, 0].min(), tissue.positions[:nr, 0].max(), n_bins + 1)
+    b = np.clip(np.searchsorted(edges, rx, "right") - 1, 0, n_bins - 1)
+    flags = np.full(n_bins, np.nan)
+    for k in range(n_bins):
+        v = np.sort(sx[b == k])
+        n = len(v)
+        if n < 2:
+            continue
+        cs, cs2 = np.cumsum(v), np.cumsum(v * v)
+        i = np.arange(1, n)                                         # cut after i values
+        m1, m2 = cs[i - 1] / i, (cs[-1] - cs[i - 1]) / (n - i)
+        ss = (cs2[i - 1] - i * m1 ** 2) + ((cs2[-1] - cs2[i - 1]) - (n - i) * m2 ** 2)
+        j = int(np.argmin(ss))
+        a, bb = v[:j + 1], v[j + 1:]
+        ratio = min(len(a), len(bb)) / max(len(a), len(bb))
+        s1 = a.std(ddof=1) if len(a) > 1 else 0.0
+        s2 = bb.std(ddof=1) if len(bb) > 1 else 0.0
+        flags[k] = float(abs(a.mean() - bb.mean()) > sep * (s1 + s2) and ratio > min_ratio)
+    valid = ~np.isnan(flags)
+    if not valid.any():
+        return float("nan"), flags.tolist()
+    if np.nansum(flags) == valid.sum():
+        return float("inf"), flags.tolist()
+    if np.nansum(flags) == 0:
+        return 0.0, flags.tolist()
+    k = int(np.flatnonzero(flags == 0)[0])
+    return float((edges[k] + edges[k + 1]) / 2), flags.tolist()
+
+
+def scaled_rows(rows, cfg):
+    """Gradient rows with uncertain measured values scaled, for sensitivity checks: `ki_scale` multiplies the EphA3
+    knock-in level (C0), `epha_steep` the decay rate C2 of the retinal EphA rows, `ephrin_steep` the C2 of the
+    collicular ephrin-A rows. All 1 = the measured values."""
+    out = []
+    for r in rows:
+        r = dict(r)
+        if r["Molecule"] == "EphA3-Isl2":
+            r["C0"] *= cfg.get("ki_scale", 1.0)
+        elif r["Structure"] == "Retina" and r["Axis"] == "NT" and r["Molecule"].startswith("EphA"):
+            r["C2"] *= cfg.get("epha_steep", 1.0)
+        elif r["Structure"] == "SC" and r["Axis"] == "AP" and r["Molecule"].startswith("ephrin"):
+            r["C2"] *= cfg.get("ephrin_steep", 1.0)
+        out.append(r)
+    return out
+
+
 def _energy_one(args):
     """One (phenotype, seed) energy-model run; module level so that a process pool can call it."""
     data_path, ph, s, cfg = args
-    rows = load_gradients(data_path)
-    data = load_tz(data_path, ph)
     c = dict(ENERGY, **(cfg or {}))
+    rows = scaled_rows(load_gradients(data_path), c)
+    data = load_tz(data_path, ph)
     outline = load_sc_outline(data_path) if c["sc_outline"] else None
     t, isl2 = build_tissue(rows, ph, s, n_ret=c["n_ret"], n_sc=c["n_sc"], retina_disk=True, sc_outline=outline)
     t = wire(t, s, cfg)
     m = model_tz(t, isl2, data[:, 0], weighted=True)
     cn = t.connectivity
     fp = hashlib.sha256(np.concatenate([cn.pre, cn.post, cn.weight]).astype(np.int64).tobytes()).hexdigest()[:16]
+    cp, flags = two_maps_collapse(t)
     return ph, s, dict(compare(m, data, ph), tz=m.tolist(), n_synapses=int(len(cn.pre)),
-                       n_units=int(np.abs(cn.weight).sum()), synapse_hash=fp)
+                       n_units=int(np.abs(cn.weight).sum()), synapse_hash=fp, collapse_two_maps=cp,
+                       two_maps_flags=flags)
 
 
 def run_energy(data_path, seeds, cfg=None, phenotypes=PHENOTYPES, jobs=1):
@@ -480,6 +541,8 @@ def main():
     ap.add_argument("--reverse-strength", type=float, default=None, help="energy model: reverse signalling alpha")
     ap.add_argument("--phenotypes", default=",".join(PHENOTYPES), help="comma-separated phenotypes to run")
     ap.add_argument("--seed-start", type=int, default=0, help="first seed")
+    ap.add_argument("--scale", action="append", default=[], metavar="KEY=VALUE",
+                    help="energy model, sensitivity: ki_scale, epha_steep or ephrin_steep (repeatable)")
     ap.add_argument("--refine", choices=("none", "baseline", "activity"), default="none",
                     help="activity: broad projection + wave refinement (REFINE); baseline: the broad projection only")
     ap.add_argument("--reverse-weight", type=float, default=None,
@@ -496,6 +559,11 @@ def main():
             ecfg["sc_outline"] = True
         if args.reverse_strength is not None:
             ecfg["reverse"] = args.reverse_strength
+        for kv in args.scale:
+            k, v = kv.split("=")
+            if k not in ("ki_scale", "epha_steep", "ephrin_steep"):
+                ap.error(f"--scale: unknown key {k!r}")
+            ecfg[k] = float(v)
         if args.small:
             ecfg.update(n_ret=20, n_sc=20, steps_per_target=min(ecfg.get("steps_per_target", 300), 300))
         res = run_energy(args.data, range(args.seed_start, args.seed_start + args.seeds), ecfg,
