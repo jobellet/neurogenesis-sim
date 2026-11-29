@@ -51,3 +51,23 @@ at 0.96; the ki/ki gaps are 0.40–0.54 everywhere.
 ## Seeds and reporting
 Seeds 0–9, baseline and refined, on one commit; mean ± SD per phenotype, paired differences per seed. Each prediction is
 reported as held / not held, whatever the outcome. The pilot seeds 100–102 are not used.
+
+## Outcome (appended 2026-11-29, after the runs)
+Commit `911be09` (code and this note together, committed before any knock-in or seed 0–9 run); seeds 0–9, reverse
+w = 1, baseline (`--refine baseline`) and refined (`--refine activity`); table in
+{doc}`../use-cases/retinocollicular-knockin`. Gap = model Isl2− TZ minus Isl2+ TZ.
+- A1: **held.** WT RMSE 0.029 ± 0.003 refined against 0.032 ± 0.001 baseline (−0.003); arbor SD 0.058 against 0.070,
+  lower in 10 of 10 seeds.
+- A2: **held.** No ki/ki injection has a merged pair; the nasal gap changes by +0.020 (0.470 → 0.490).
+- A3: **not held.** The ki/+ gap over x ≥ 0.76 is 0.173 ± 0.008 refined against 0.174 ± 0.006 baseline, smaller in only
+  6 of 10 seeds.
+- A4: **held only formally.** The mean collapse point is 0.954 (between 0.80 and 0.96), but only because one seed
+  merges from 0.90; the other 9 merge only at 0.96, as in the baseline. Read in substance, the collapse point does not
+  move.
+- Not predicted: refinement widens the ki/ki gap slightly (+0.02 nasally) and lowers the ki/+ RMSE in 9 of 10 seeds
+  (0.090 → 0.087), through the nasal gap, not the temporal one.
+
+In this simulation, correlated activity of neighbouring RGCs, with these refinement settings, sharpens each axon's
+arbor around its own chemical target but does not pull Isl2+ and Isl2− terminals of the same retinal position
+together. The temporal baseline gap (about 0.17) is 2–3 arbor SDs, and competitive elimination keeps the inputs that
+are most coactive with each target, which are the axon's own neighbours in the same population.

@@ -18,6 +18,7 @@ results describe **this simulation**. The analysis was chosen after the toy runs
 :hidden:
 
 ../hypotheses/2026-11-29-retinocollicular-reverse
+../hypotheses/2026-11-29-retinocollicular-activity
 ```
 
 ## Data
@@ -126,10 +127,48 @@ bring knock-in and wild-type axons from the same temporal position together. Cor
 RGCs, which are intermingled Isl2+ and Isl2− cells, is the candidate: it is part of the model of Koulakov and
 Tsigankov (2004, BMC Neurosci), the one model in Hjorth et al. (2015) that accounted for the collapse point.
 
+(retinocollicular-activity)=
+## Activity-dependent refinement (pre-registered, 2026-11-29)
+Isl2+ and Isl2− RGCs are intermingled, so neighbours of both kinds fire together in retinal waves. Can correlation-based
+refinement pull their terminals together where the chemical gap is small (Koulakov & Tsigankov 2004)? The axons first
+grow broadly (σ 0.08) around their chemical targets (relative matching, reverse w = 1). Then come 40 local retinal
+waves (domains of radius 0.15 of the retina, `waves.radius`; Feller et al. 1997), each followed by STDP and
+competitive elimination, then scaling and pruning. TZs are weighted by synaptic weight. The settings were chosen on
+WT pilot seeds 100–102 only. The pilot, every configuration tried and the predictions were committed before any
+knock-in run: {doc}`../hypotheses/2026-11-29-retinocollicular-activity`.
+
+    python examples/retinocollicular_knockin.py --data <dataset dir> --seeds 10 --reverse-weight 1 --refine activity
+    python examples/retinocollicular_knockin.py --data <dataset dir> --seeds 10 --reverse-weight 1 --refine baseline
+
+| | WT RMSE | WT arbor SD | ki/ki RMSE | ki/ki nasal gap | ki/+ RMSE | ki/+ gap, x ≥ 0.76 | ki/+ collapse (data 0.76) |
+|---|---:|---:|---:|---:|---:|---:|---|
+| broad, no refinement | 0.032 ± 0.001 | 0.070 | 0.068 ± 0.003 | 0.470 | 0.090 ± 0.002 | 0.174 ± 0.006 | 0.96 (10 of 10) |
+| broad + activity refinement | 0.029 ± 0.003 | 0.058 | 0.074 ± 0.003 | 0.490 | 0.087 ± 0.003 | 0.173 ± 0.008 | 0.96 in 9 seeds, 0.90 in 1 |
+
+![Termination zones after activity refinement](../_static/media/retinocollicular_knockin_tz_activity.png)
+
+*As the first figure, after activity refinement (reverse w = 1).*
+
+Outcome, in this simulation:
+- Refinement keeps the WT map and sharpens it a little (A1 held). Arbors narrow by about 17 % in every seed.
+- The ki/ki map stays duplicated (A2 held).
+- **It does not pull the ki/+ maps together temporally** (A3 not held: the gap is unchanged, smaller in only 6 of 10
+  seeds). The collapse point moves in one seed only (A4 held only formally).
+- So correlation-based refinement, as implemented with these stages and settings, sharpens each axon's arbor around
+  its own chemical target. It does not produce the collapse point. The temporal chemical gap (about 0.17) is 2–3
+  arbor SDs, and competitive elimination keeps each target's most coactive inputs, which are neighbours of the same
+  population.
+- Per-seed values: `retinocollicular-knockin-activity-results.json` next to this page (model outputs only).
+
+This does not rule out activity as the explanation. Koulakov and Tsigankov's model moves terminals by stochastic
+energy minimisation, with an activity term that acts over the whole arbor and target. This one only reweights
+synapses that already exist.
+
 ## Limits and next steps
-- The model has no axon–axon interaction beyond sharing the target. Reverse signalling (above) reduces the
-  over-separation but does not give the collapse point. Activity-dependent refinement (correlated firing of
-  neighbouring RGCs) is absent and is the next test.
+- Reverse signalling (above) reduces the over-separation but does not give the collapse point. Neither does
+  activity-dependent refinement as implemented (reweighting of existing synapses after a broad projection). A
+  mechanism that moves terminals, for example an energy-based placement with a correlation term, is the next
+  candidate.
 - The merge threshold (0.10), the strip width and σ are choices made before looking at the knock-in results, but
   not pre-registered. With σ = 0.03 a model TZ has a width of about 0.07.
 - The EphB / ephrin-B axis uses placeholders, so only the anterior–posterior axis is compared.
