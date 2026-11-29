@@ -364,3 +364,17 @@ def test_retinocollicular_knockin_cli(tmp_path):
     stats = json.loads((tmp_path / "out" / "stats.json").read_text())
     assert stats["competition"] == 0.5 and set(stats["summary"]) == {"WT", "Isl2homozygous", "Isl2heterozygous"}
     assert (tmp_path / "out" / "tz.png").stat().st_size > 1000
+
+
+def test_retinocollicular_knockin_energy_model_cli(tmp_path):
+    """--model energy: the stochastic_wiring stage on the measured-gradient sheets (small, synthetic RetinalMap files);
+    stats record the model and its settings, WT is ordered (nasal -> posterior)."""
+    d = _fake_retinalmap(tmp_path, zipped=True)
+    r = subprocess.run([sys.executable, str(ROOT / "examples" / "retinocollicular_knockin.py"), "--data", str(d),
+                        "--model", "energy", "--small", "--seeds", "1", "--out", str(tmp_path / "out")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    stats = json.loads((tmp_path / "out" / "stats.json").read_text())
+    assert stats["model"] == "energy" and stats["energy_settings"]["steps_per_target"] == 300
+    wt = np.asarray(stats["results"]["WT"]["per_seed"][0]["tz"], float)[:, 1]
+    assert wt[0] > wt[-1] + 0.3

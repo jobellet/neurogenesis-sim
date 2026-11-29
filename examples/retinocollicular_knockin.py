@@ -121,9 +121,10 @@ def profile(rows, structure, axis, prefix, phenotype, x, rng=None):
 
 # --- model -------------------------------------------------------------------------------------------------------------
 
-def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60):
+def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False):
     """Retina (region 0, n_ret^2 cells, z = 0) and colliculus (region 1, n_sc^2 cells, z = 10), jittered grids in
-    [0, 1]^2; expression columns NAMES. Retina x = nasal (0) -> temporal (1), colliculus x = anterior -> posterior."""
+    [0, 1]^2; expression columns NAMES. Retina x = nasal (0) -> temporal (1), colliculus x = anterior -> posterior.
+    `retina_disk`: keep only retinal cells within 0.5 of the centre (the flattened retina of Hjorth et al. 2015)."""
     from neurogenesis.tissue import Tissue
     rng = np.random.default_rng([seed, 2015])
     def sheet(n):
@@ -131,6 +132,8 @@ def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60):
         xy = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
         return np.clip(xy + (rng.random(xy.shape) - 0.5) / n, 0.0, 1.0)
     ret, sc = sheet(n_ret), sheet(n_sc)
+    if retina_disk:
+        ret = ret[((ret - 0.5) ** 2).sum(1) < 0.25]
     nr, ns = len(ret), len(sc)
     t = Tissue.empty()
     t.add_cells(nr + ns, positions=np.concatenate([np.c_[ret, np.zeros(nr)], np.c_[sc, np.full(ns, 10.0)]]),
@@ -279,6 +282,66 @@ def refine(tissue, seed, cfg=None, waves_only_region=0):
     return tissue
 
 
+# Stochastic wiring (`stochastic_wiring` stage): the published model and parameters used by Hjorth et al. (2015) for
+# Tsigankov & Koulakov (2006): forward chemistry alpha 90 (EphA / 3.54 x ephrin-A, repulsion) and 1.5 x 90 (EphB x
+# ephrin-B, attraction), competition A -500, B 1, D 1, E 0 with exponents 0.5, 2, 2, 0.5, activity gamma 0.05 / 8 with
+# the retinal correlation length b 0.11 fitted to measured waves (Stafford et al. 2009, Neuron) and collicular kernel
+# a 0.03, 10000 proposal steps per collicular cell, about 2000 RGCs (disc) and 2025 collicular cells.
+ENERGY = dict(alpha=90.0, beta=135.0, epha_norm=3.54, gamma=0.05 / 8, b=0.11, a=0.03, steps_per_target=10000,
+              max_connections=100, n_ret=50, n_sc=45, reverse=0.0)
+
+
+def wire(tissue, seed, cfg=None):
+    """Retina -> colliculus by the stochastic_wiring stage (ENERGY settings, updated by `cfg`); synapse weights are
+    unit counts (weight_unit 1)."""
+    from neurogenesis.params import Const
+    from neurogenesis.stages.base import Stage
+    cfg = dict(ENERGY, **(cfg or {}))
+    nr = int((tissue.region == 0).sum())
+    tissue.expression[:nr, :2] /= cfg["epha_norm"]                     # EphA and EphA3, as in the reference
+    chem = [dict(src=["EphA", "EphA3"], dst="ephrinA", alpha=cfg["alpha"]),
+            dict(src="EphB", dst="ephrinB", alpha=-cfg["beta"])]
+    params = dict(projection="0->1", steps_per_target=cfg["steps_per_target"], chemistry=chem,
+                  activity=dict(gamma=cfg["gamma"], b=cfg["b"], a=cfg["a"]), max_connections=cfg["max_connections"],
+                  weight_unit=1, bounds_min={"0": [0, 0, -0.5], "1": [0, 0, 9.5]},
+                  bounds_size={"0": [1, 1, 1], "1": [1, 1, 1]})
+    st = Stage(name="stochastic_wiring", operator="stochastic_wiring",
+               params={k: Const(v) for k, v in params.items()})
+    return st.run(tissue, {}, {}, np.random.default_rng([seed, 2006]))
+
+
+def _energy_one(args):
+    """One (phenotype, seed) energy-model run; module level so that a process pool can call it."""
+    data_path, ph, s, cfg = args
+    rows = load_gradients(data_path)
+    data = load_tz(data_path, ph)
+    c = dict(ENERGY, **(cfg or {}))
+    t, isl2 = build_tissue(rows, ph, s, n_ret=c["n_ret"], n_sc=c["n_sc"], retina_disk=True)
+    t = wire(t, s, cfg)
+    m = model_tz(t, isl2, data[:, 0], weighted=True)
+    cn = t.connectivity
+    fp = hashlib.sha256(np.concatenate([cn.pre, cn.post, cn.weight]).astype(np.int64).tobytes()).hexdigest()[:16]
+    return ph, s, dict(compare(m, data, ph), tz=m.tolist(), n_synapses=int(len(cn.pre)),
+                       n_units=int(np.abs(cn.weight).sum()), synapse_hash=fp)
+
+
+def run_energy(data_path, seeds, cfg=None, phenotypes=PHENOTYPES, jobs=1):
+    """Per phenotype and seed: stochastic wiring (ENERGY), then the TZ comparison (weighted by synapse units).
+    `jobs` > 1 runs the (phenotype, seed) pairs in a process pool; the result does not depend on it."""
+    tasks = [(str(data_path), ph, s, cfg) for ph in phenotypes for s in seeds]
+    if jobs > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        with ProcessPoolExecutor(jobs) as ex:
+            out = list(ex.map(_energy_one, tasks))
+    else:
+        out = [_energy_one(t) for t in tasks]
+    res = {}
+    for ph in phenotypes:
+        res[ph] = dict(data=load_tz(data_path, ph).tolist(),
+                       per_seed=[r for p2, s, r in sorted(out, key=lambda o: o[1]) if p2 == ph])
+    return res
+
+
 def run(data_path, seeds, competition=1.0, small=False, reverse_weight=None, refine_cfg=None, phenotypes=PHENOTYPES):
     """Per phenotype and seed: grow (and, with `refine_cfg` (a dict, {} for the defaults), refine by activity from a
     broad projection of sigma REFINE["sigma"]; with {"baseline": True} the broad projection without refinement), then
@@ -361,6 +424,10 @@ def main():
     ap.add_argument("--data", required=True, help="dataset directory (python -m neurogenesis data fetch ...) or zip")
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--competition", type=float, default=1.0)
+    ap.add_argument("--model", choices=("matching", "energy"), default="matching",
+                    help="matching: ligand_matching + grow_axons (default); energy: stochastic_wiring (ENERGY)")
+    ap.add_argument("--steps-per-target", type=int, default=None, help="energy model: override the step count")
+    ap.add_argument("--jobs", type=int, default=1, help="energy model: parallel processes")
     ap.add_argument("--refine", choices=("none", "baseline", "activity"), default="none",
                     help="activity: broad projection + wave refinement (REFINE); baseline: the broad projection only")
     ap.add_argument("--reverse-weight", type=float, default=None,
@@ -370,7 +437,14 @@ def main():
     ap.add_argument("--cpu", action="store_true", help="accepted for symmetry with the other examples")
     args = ap.parse_args()
     rcfg = {"none": None, "baseline": {"baseline": True}, "activity": {}}[args.refine]
-    res = run(args.data, range(args.seeds), args.competition, args.small, args.reverse_weight, rcfg)
+    ecfg = None
+    if args.model == "energy":
+        ecfg = {} if args.steps_per_target is None else {"steps_per_target": args.steps_per_target}
+        if args.small:
+            ecfg.update(n_ret=20, n_sc=20, steps_per_target=min(ecfg.get("steps_per_target", 300), 300))
+        res = run_energy(args.data, range(args.seeds), ecfg, jobs=args.jobs)
+    else:
+        res = run(args.data, range(args.seeds), args.competition, args.small, args.reverse_weight, rcfg)
     summ = summary(res)
     for ph, s in summ.items():
         print(ph, json.dumps(s))
@@ -378,6 +452,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     (out / "stats.json").write_text(json.dumps(dict(seeds=args.seeds, competition=args.competition, small=args.small,
                                                     reverse_weight=args.reverse_weight, refine=args.refine,
+                                                    model=args.model,
+                                                    energy_settings=dict(ENERGY, **ecfg) if ecfg is not None else None,
                                                     refine_settings=dict(REFINE) if rcfg is not None else None,
                                                     merge=MERGE, strip=STRIP, summary=summ, results=res), indent=1))
     plot(res, out / "tz.png")
