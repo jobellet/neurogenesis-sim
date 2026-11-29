@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 import numpy as np
+import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -186,6 +187,31 @@ def test_retinothalamic_map_from_expression():
     assert "expression_gradient" not in str(build_project("WT", 0).to_dict())
     s = summary(run(range(2), small=True, conditions=("WT", "EphAKO"), map_source="expression"))
     assert s["WT"]["r_x"][0] > 0.5 and s["WT"]["r_y"][0] > 0.5 and abs(s["EphAKO"]["r_x"][0]) < 0.3
+
+
+def test_retinothalamic_map_from_ligand_matching():
+    """--map-source ligand: EphA (+ EphA3) / EphB matched to relay ephrin gradients by the ligand_matching rule. WT has
+    a map, the EphA knockout loses x, the EphA3 knock-in in half the RGCs duplicates the x map (knock-in axons offset in
+    both retinal thirds, each population in order); the B and expression projects carry no EphA3 gene."""
+    sys.path.insert(0, str(ROOT))
+    from examples.retinothalamic import build_project, run, summary
+    from neurogenesis.stages.base import run_schedule
+    p = build_project("EphA3ki", 0, n_prog=45, n_relay=100, n_waves=1, wave_ticks=250, map_source="ligand")
+    t = run_schedule(p.to_dict(), p.genome, 0)
+    assert t.expression_names == ["fate", "EphA", "EphB", "EphA3"]
+    on = t.expression[t.region == 0, 3] > 0.01
+    assert 0.3 < on.mean() < 0.7                                     # interspersed half of the retinal cells
+    for ms in ("B", "expression"):
+        d = str(build_project("WT", 0, map_source=ms).to_dict())
+        assert "ligand_matching" not in d and "EphA3" not in d
+    with pytest.raises(ValueError, match="ligand"):
+        build_project("EphA3ki", 0)
+    s = summary(run(range(2), small=True, conditions=("WT", "EphAKO", "EphA3ki"), map_source="ligand"))
+    assert s["WT"]["r_x"][0] > 0.5 and s["WT"]["r_y"][0] > 0.5 and abs(s["EphAKO"]["r_x"][0]) < 0.3
+    assert "offset_nasal" not in s["WT"]
+    ki = s["EphA3ki"]
+    assert ki["offset_nasal"][0] > 0.15 and ki["offset_temporal"][0] > 0.15
+    assert ki["r_x_ki"][0] > 0.4 and ki["r_x_wt"][0] > 0.4
 
 
 def test_retinothalamic_waves_reach_the_stage():

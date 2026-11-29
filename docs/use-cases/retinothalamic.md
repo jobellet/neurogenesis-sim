@@ -21,6 +21,7 @@ simulation from one stage checkpoint to the next, and the primary developmental 
 | Does the EphA knockout disrupt the x map? | Yes. In the p2A-shaped relay, r_x falls from 0.832 in WT to 0.013. The y map remains (r_y 0.769). |
 | Does activity deprivation blur the map? | Only weakly in this setup: the change is smaller than the across-seed variation. With 100 seeds it is a small but consistent shift (topographic error +0.003, higher than WT in 86–87 of 100 seeds), see {ref}`larger-seed rerun <retino-100-seeds>`. |
 | Does relay shape matter? | The equal-volume box has stronger map scores than p2A. Its smaller dimensions also change spatial extent, so this does not isolate shape alone. |
+| Does an EphA3 knock-in in half the RGCs duplicate the map? (ligand matching, exploratory) | Yes: knock-in axons are offset by about 0.35 of the relay in nasal and temporal retina. A half dose does not give the measured collapse point with this model's shallow EphA gradient, see {ref}`ligand matching <retino-ligand>`. |
 
 ## Read the animation
 
@@ -197,6 +198,54 @@ tested, is that the convex EphA / EphB levels pull the targets of the low corner
 spread the two corners further apart in the relay. As for the other runs, these are properties of this simulation:
 the expression profiles are made up (sigmoid of an analytic gradient) and say nothing about real Eph levels.
 
+(retino-ligand)=
+## Results, ligand matching and an EphA3 knock-in (exploratory, 2026-11-29; not pre-registered)
+With `--map-source ligand` the map comes from the `ligand_matching` target rule (`docs/EXTENDING.md`): EphA (x) and
+EphB (y) are receptors on the retinal axons, matched to ephrin gradients in the relay (analytic profiles,
+`exp(2 (t − 1))`; ephrin-A falls along relay x and repels, ephrin-B rises along y and attracts). With competition
+(`--competition 1`, the default) the axons share the relay cells in order of their receptor level (relative signalling,
+Brown et al. 2000, Cell; Reber et al. 2004, Nature); with `--competition 0` each axon balances `R·L` against a fixed set
+point (Gierer 1983, Proc R Soc Lond B). A fourth gene, EphA3, adds to EphA. Two conditions run only in this mode:
+**EphA3ki** (EphA3 at 0.10 in an interspersed half of the retinal cells, set by a fine spatial pattern, after the
+Isl2-EphA3 knock-in) and **EphA3het** (0.05). RGC EphA is `sigmoid(x − 3)`, so it spans 0.047–0.119: the knock-in is
+larger than the endogenous range, the heterozygote smaller. These levels are the model's, not measured. The hypotheses
+were not written beforehand, so these runs are exploratory.
+
+    python examples/retinothalamic.py --cpu --seeds 10 --map-source ligand [--competition 0]
+
+The knock-in metrics: `r_x` within knock-in (ki) and wild-type (wt) RGCs, and the relay-x offset of ki minus wt
+targets in the nasal (retinal x < 1/3) and temporal (x > 2/3) thirds. A duplicated map has a large offset in both; a
+collapse (Brown et al. 2000; Reber et al. 2004) a small temporal one. Same seeds 0–9, mean ± SD; about 67 RGCs, 32 of
+them knock-in.
+
+| Competition | Condition | r_x | r_y | r_x ki | r_x wt | Offset nasal | Offset temporal |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | WT | 0.914 ± 0.019 | 0.913 ± 0.022 | | | | |
+| 1 | b2KO | 0.911 ± 0.019 | 0.910 ± 0.025 | | | | |
+| 1 | TTX | 0.910 ± 0.020 | 0.912 ± 0.027 | | | | |
+| 1 | EphAKO | −0.017 ± 0.092 | 0.913 ± 0.015 | | | | |
+| 1 | EphA3ki | 0.369 ± 0.159 | 0.913 ± 0.018 | 0.759 ± 0.098 | 0.698 ± 0.120 | 0.357 ± 0.048 | 0.347 ± 0.075 |
+| 1 | EphA3het | 0.555 ± 0.076 | 0.911 ± 0.022 | 0.822 ± 0.076 | 0.794 ± 0.075 | 0.286 ± 0.050 | 0.273 ± 0.065 |
+| 0 | WT | 0.749 ± 0.071 | 0.777 ± 0.028 | | | | |
+| 0 | EphAKO | −0.027 ± 0.135 | 0.627 ± 0.107 | | | | |
+| 0 | EphA3ki | 0.294 ± 0.207 | 0.740 ± 0.051 | 0.379 ± 0.184 | 0.665 ± 0.201 | 0.332 ± 0.060 | 0.269 ± 0.050 |
+| 0 | EphA3het | 0.481 ± 0.141 | 0.747 ± 0.046 | 0.573 ± 0.168 | 0.648 ± 0.164 | 0.219 ± 0.067 | 0.212 ± 0.081 |
+
+What this shows, in this simulation:
+- With competition, the map is as good as with `B` (WT r_x 0.91, run 2: 0.91), the EphA knockout loses x and keeps y,
+  and the activity conditions change little, as in the other runs. The absolute rule gives weaker maps (r_x 0.75).
+- **The knock-in duplicates the map.** Knock-in axons land about 0.35 relay widths from wild-type axons of the same
+  retinal position, in both thirds, and each population stays ordered (r_x 0.70–0.76 within each, against 0.37
+  across all RGCs).
+- **No collapse.** In the heterozygote the temporal offset is not smaller than the nasal one (temporal − nasal
+  −0.014 ± 0.091, lower in 6 of 10 seeds; knock-in: −0.010 ± 0.095). The `ligand_matching` unit test does show a
+  collapse with a steep exponential EphA gradient (`tests/test_ligand_matching.py`); here EphA is the lower tail of a
+  sigmoid, whose slope rises only about e ≈ 2.7 times across the retina, and the broad projection (σ 0.3) and
+  refinement blur the targets. Reproducing the collapse point needs a measured EphA profile (Reber et al. 2004), which
+  is the next step (Study A in the roadmap discussion), not a tuned one.
+
+Per-seed values: `retinothalamic-results-ligand-c1.json` and `retinothalamic-results-ligand-c0.json` next to this page.
+
 ## Relay shaped by an atlas (P4)
 The relay box can be replaced by the shape of a structure from an annotation atlas, here the Allen Developing Mouse
 Brain Reference Atlas at P4 (Thompson et al. 2014, Neuron): at P4 retinal axons have reached the dLGN and waves refine
@@ -338,8 +387,8 @@ Still open:
   `expression_gradient` target rule now reads graded genes; the variant above uses it with the EphA knockout as a null
   allele. The expression profiles and the ligand side (no ephrin gradient in the relay: the rule maps receptor level to
   a target coordinate directly) are still made up, and the rule has no competition between axons (Brown et al. 2000,
-  Cell: relative, not absolute, EphA levels). The `ligand_matching` target rule (`docs/EXTENDING.md`) now has both a
-  target ligand and competition between axons; this example does not use it yet, so the results above are unchanged.
+  Cell: relative, not absolute, EphA levels). The `ligand_matching` target rule has both a target ligand and competition
+  between axons; `--map-source ligand` uses it (results above), with analytic ephrin profiles and model EphA levels.
 - Before the reported runs, the activity regime was set on pilot seeds 100–102 (not reported): wave drive of one
   600-unit tick (larger drive made RGCs and relay cells fire for tens of ticks), relay refractory period 5 ticks and a
   weak interneuron projection (otherwise the relay fired continuously under immature GABA), `scale` before `prune`, and
