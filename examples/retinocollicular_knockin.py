@@ -64,6 +64,40 @@ def _read_text(path, member):
         return _read_text_zip(z, member)
 
 
+def _read_bytes(path, member):
+    """Bytes of `member` (a path suffix inside RetinalMap-master/), from the dataset directory or archive."""
+    path = Path(path).expanduser()
+    if path.is_dir():
+        hits = [h for h in sorted(path.rglob(member.split("/")[-1])) if str(h).replace("\\", "/").endswith(member)]
+        if hits:
+            return hits[0].read_bytes()
+        path = sorted(path.glob("*.zip"))[0]
+    with zipfile.ZipFile(path) as z:
+        inner = [n for n in z.namelist() if n.endswith("RetinalMap-master.zip")]
+        zz = zipfile.ZipFile(io.BytesIO(z.read(inner[0]))) if inner else z
+        hit = [n for n in zz.namelist() if n.endswith(member)]
+        if not hit:
+            raise FileNotFoundError(member)
+        return zz.read(hit[0])
+
+
+def load_sc_outline(path):
+    """Mask of the adult colliculus used by Hjorth et al. (2015) (images/SCadultmouse.png: green channel < 50), as a
+    function inside(ap, ml) on their frame (row = ML, column = 1 - AP), and the normalisation they apply: positions
+    shifted to start at 0 and divided by the larger extent."""
+    import matplotlib.image as mi
+    im = mi.imread(io.BytesIO(_read_bytes(path, "images/SCadultmouse.png")), format="png")
+    g = im[:, :, 1] * (255.0 if im.max() <= 1.0 else 1.0)
+    mask = g < 50
+    h, w = mask.shape
+    def inside(ap, ml):
+        r = np.clip(np.ceil(ml * h).astype(int) - 1, 0, h - 1)
+        c = np.clip(np.ceil((1.0 - ap) * w).astype(int) - 1, 0, w - 1)
+        ok = (ap > 0) & (ap < 1) & (ml > 0) & (ml < 1)
+        return ok & mask[r, c]
+    return inside
+
+
 def _read_text_zip(z, member):
     hit = [n for n in z.namelist() if n.endswith(member)]
     if not hit:
@@ -121,10 +155,13 @@ def profile(rows, structure, axis, prefix, phenotype, x, rng=None):
 
 # --- model -------------------------------------------------------------------------------------------------------------
 
-def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False):
+def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False, sc_outline=None):
     """Retina (region 0, n_ret^2 cells, z = 0) and colliculus (region 1, n_sc^2 cells, z = 10), jittered grids in
     [0, 1]^2; expression columns NAMES. Retina x = nasal (0) -> temporal (1), colliculus x = anterior -> posterior.
-    `retina_disk`: keep only retinal cells within 0.5 of the centre (the flattened retina of Hjorth et al. 2015)."""
+    `retina_disk`: keep only retinal cells within 0.5 of the centre (the flattened retina of Hjorth et al. 2015).
+    `sc_outline`: a function inside(ap, ml) (load_sc_outline); about n_sc^2 collicular cells are then placed inside it
+    and normalised as in the reference (shifted to 0, divided by the larger extent). Collicular cells also express the
+    measured collicular EphA (column EphA, for reverse signalling)."""
     from neurogenesis.tissue import Tissue
     rng = np.random.default_rng([seed, 2015])
     def sheet(n):
@@ -132,6 +169,11 @@ def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False):
         xy = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
         return np.clip(xy + (rng.random(xy.shape) - 0.5) / n, 0.0, 1.0)
     ret, sc = sheet(n_ret), sheet(n_sc)
+    if sc_outline is not None:                                     # grid dense enough to keep about n_sc^2 inside
+        frac = max(sc_outline(*sheet(64).T).mean(), 1e-3)
+        sc = sheet(int(np.ceil(n_sc / np.sqrt(frac))))
+        sc = sc[sc_outline(sc[:, 0], sc[:, 1])]
+        sc = (sc - sc.min(0)) / (sc.max(0) - sc.min(0)).max()
     if retina_disk:
         ret = ret[((ret - 0.5) ** 2).sum(1) < 0.25]
     nr, ns = len(ret), len(sc)
@@ -146,6 +188,7 @@ def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False):
     t.expression[:nr, 2] = profile(rows, "Retina", "DV", "EphB", phenotype, ret[:, 1])[0]
     t.expression[:nr, 3] = profile(rows, "Retina", "NT", "ephrin", "WT", ret[:, 0])[0]   # axon ephrin-A (reverse)
     t.expression[nr:, 3] = profile(rows, "SC", "AP", "ephrin", phenotype, sc[:, 0])[0]
+    t.expression[nr:, 0] = profile(rows, "SC", "AP", "EphA", phenotype, sc[:, 0])[0]    # collicular EphA (reverse)
     t.expression[nr:, 4] = profile(rows, "SC", "ML", "ephrin", phenotype, sc[:, 1])[0]
     t.expression_names = list(NAMES)
     return t, isl2
@@ -288,7 +331,7 @@ def refine(tissue, seed, cfg=None, waves_only_region=0):
 # the retinal correlation length b 0.11 fitted to measured waves (Stafford et al. 2009, Neuron) and collicular kernel
 # a 0.03, 10000 proposal steps per collicular cell, about 2000 RGCs (disc) and 2025 collicular cells.
 ENERGY = dict(alpha=90.0, beta=135.0, epha_norm=3.54, gamma=0.05 / 8, b=0.11, a=0.03, steps_per_target=10000,
-              max_connections=100, n_ret=50, n_sc=45, reverse=0.0)
+              max_connections=100, n_ret=50, n_sc=45, reverse=0.0, sc_outline=False)
 
 
 def wire(tissue, seed, cfg=None):
@@ -301,6 +344,8 @@ def wire(tissue, seed, cfg=None):
     tissue.expression[:nr, :2] /= cfg["epha_norm"]                     # EphA and EphA3, as in the reference
     chem = [dict(src=["EphA", "EphA3"], dst="ephrinA", alpha=cfg["alpha"]),
             dict(src="EphB", dst="ephrinB", alpha=-cfg["beta"])]
+    if cfg["reverse"] > 0:     # reverse signalling: retinal ephrin-A repelled by collicular EphA (Rashid et al. 2005)
+        chem.append(dict(src="ephrinA", dst="EphA", alpha=cfg["reverse"]))
     params = dict(projection="0->1", steps_per_target=cfg["steps_per_target"], chemistry=chem,
                   activity=dict(gamma=cfg["gamma"], b=cfg["b"], a=cfg["a"]), max_connections=cfg["max_connections"],
                   weight_unit=1, bounds_min={"0": [0, 0, -0.5], "1": [0, 0, 9.5]},
@@ -316,7 +361,8 @@ def _energy_one(args):
     rows = load_gradients(data_path)
     data = load_tz(data_path, ph)
     c = dict(ENERGY, **(cfg or {}))
-    t, isl2 = build_tissue(rows, ph, s, n_ret=c["n_ret"], n_sc=c["n_sc"], retina_disk=True)
+    outline = load_sc_outline(data_path) if c["sc_outline"] else None
+    t, isl2 = build_tissue(rows, ph, s, n_ret=c["n_ret"], n_sc=c["n_sc"], retina_disk=True, sc_outline=outline)
     t = wire(t, s, cfg)
     m = model_tz(t, isl2, data[:, 0], weighted=True)
     cn = t.connectivity
@@ -391,8 +437,10 @@ def plot(res, path):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.6), sharey=True)
-    for ax, ph in zip(axes, PHENOTYPES):
+    phs = [ph for ph in PHENOTYPES if ph in res]
+    fig, axes = plt.subplots(1, len(phs), figsize=(3.5 * len(phs), 3.6), sharey=True, squeeze=False)
+    axes = axes[0]
+    for ax, ph in zip(axes, phs):
         d = np.asarray(res[ph]["data"])
         tz = np.asarray([p["tz"] for p in res[ph]["per_seed"]])            # seeds x injections x 2
         with warnings.catch_warnings():                                       # WT has no Isl2+ cells: NaN column
@@ -428,6 +476,10 @@ def main():
                     help="matching: ligand_matching + grow_axons (default); energy: stochastic_wiring (ENERGY)")
     ap.add_argument("--steps-per-target", type=int, default=None, help="energy model: override the step count")
     ap.add_argument("--jobs", type=int, default=1, help="energy model: parallel processes")
+    ap.add_argument("--sc-outline", action="store_true", help="energy model: the adult collicular outline")
+    ap.add_argument("--reverse-strength", type=float, default=None, help="energy model: reverse signalling alpha")
+    ap.add_argument("--phenotypes", default=",".join(PHENOTYPES), help="comma-separated phenotypes to run")
+    ap.add_argument("--seed-start", type=int, default=0, help="first seed")
     ap.add_argument("--refine", choices=("none", "baseline", "activity"), default="none",
                     help="activity: broad projection + wave refinement (REFINE); baseline: the broad projection only")
     ap.add_argument("--reverse-weight", type=float, default=None,
@@ -440,9 +492,14 @@ def main():
     ecfg = None
     if args.model == "energy":
         ecfg = {} if args.steps_per_target is None else {"steps_per_target": args.steps_per_target}
+        if args.sc_outline:
+            ecfg["sc_outline"] = True
+        if args.reverse_strength is not None:
+            ecfg["reverse"] = args.reverse_strength
         if args.small:
             ecfg.update(n_ret=20, n_sc=20, steps_per_target=min(ecfg.get("steps_per_target", 300), 300))
-        res = run_energy(args.data, range(args.seeds), ecfg, jobs=args.jobs)
+        res = run_energy(args.data, range(args.seed_start, args.seed_start + args.seeds), ecfg,
+                         phenotypes=tuple(args.phenotypes.split(",")), jobs=args.jobs)
     else:
         res = run(args.data, range(args.seeds), args.competition, args.small, args.reverse_weight, rcfg)
     summ = summary(res)
