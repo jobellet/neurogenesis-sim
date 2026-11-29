@@ -39,8 +39,14 @@ publisher's record before citing it.
 - Swindale NV (1996). The development of topography in the visual cortex: a review of models. *Network* 7:161–247.
 - Collier JR, Monk NAM, Maini PK, Lewis JH (1996). Pattern formation by lateral inhibition with feedback: a
   mathematical model of Delta–Notch intercellular signalling. *Journal of Theoretical Biology* 183:429–446.
+- Brown A, Yates PA, Burrola P, Ortuño D, Vaidya A, Jessell TM, Pfaff SL, O'Leary DDM, Lemke G (2000). Topographic
+  mapping from the retina to the midbrain is controlled by relative but not absolute levels of EphA receptor
+  signaling. *Cell* 102:77–88.
+- Gierer A (1983). Model for the retino-tectal projection. *Proceedings of the Royal Society of London B* 218:77–93.
 - McLaughlin T, O'Leary DDM (2005). Molecular gradients and development of retinotopic maps. *Annual Review of
   Neuroscience* 28:327–355.
+- Reber M, Burrola P, Lemke G (2004). A relative signalling model for the formation of a topographic neural map.
+  *Nature* 431:847–853.
 - Simpson HD, Mortimer D, Goodhill GJ (2009). Theoretical models of neural circuit development. *Current Topics in
   Developmental Biology* 87:1–51.
 - van Ooyen A (2011). Using theoretical models to analyse neural development. *Nature Reviews Neuroscience*
@@ -224,6 +230,7 @@ code, and never redistributes their data; see {doc}`../development/third-party`.
 | Notch–Delta lateral inhibition (Collier et al. 1996) | `express` (`radius > 0`, `neighbor_weights < 0`) | Contact-radius neighbour sum suppresses `expr[0]` in adjacent cells (`examples/retinothalamic.py`) |
 | Inside-out laminar neurogenesis (Angevine & Sidman 1961; Rakic 1972) | `cell_cycle_clock`, `temporal_competence`, `proliferate`, `migrate` | Exit cycle freezes competence; `migrate` stops at `target_layer` in `LayerStackField` (`examples/layered_sheet.py`) |
 | Chemoaffinity gradients (Sperry 1963; McLaughlin & O'Leary 2005) | `grow_axons`, `expression_gradient`, `topographic` | `target = sigmoid(4 B (pos - 0.5) + c)` or graded `Expr` receptor levels |
+| Receptor–ligand countergradients, absolute (Gierer 1983) or relative signalling (Brown et al. 2000; Reber et al. 2004) | `grow_axons` target rule `ligand_matching` | receptor `Expr` columns summed; ligand from target `Expr` or an analytic profile; `competition` blends set-point balance `R L = s0` with rank matching |
 | Activity-dependent refinement & retinal waves (Willshaw & von der Malsburg 1976; Wong 1999) | `refine_by_activity` (`waves`), `competitive_elimination`, `prune` | Travelling wave currents + `STDPRule` / coactivity competition per target cell |
 | Developmental GABA polarity switch (Ben-Ari 2002; Rivera et al. 1999) | `pharmacology`, `transporter_switch` | Context (`"immature"` vs `"mature"`) or age-driven NKCC1→KCC2 `e_rev` shift |
 | STDP & three-factor learning (Bi & Poo 1998; Frémaux & Gerstner 2016) | `STDPRule`, `ThreeFactorRule`, `neuromodulate` | Exponential pre/post traces (`tau_plus`, `tau_minus`) and eligibility $\times$ volume-transmitted modulator |

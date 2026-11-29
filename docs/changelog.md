@@ -1,6 +1,18 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- Fix: in streamed growth (`grow_axons_streaming`), `expression_gradient` normalised each gene (`normalize="minmax"`)
+  over the current chunk of source cells only, so the map depended on `chunk_size`. It now takes the range from the
+  whole projection (`expression_src_all`); non-streamed growth is unchanged (`tests/test_expression_gradient.py`).
+- `ligand_matching` target rule for `grow_axons`: receptor levels on source axons matched to a ligand gradient in the
+  target, with competition for target space (relative signalling; Brown et al. 2000, Reber et al. 2004) blended with
+  an absolute set-point balance (Gierer 1983). A knock-in of extra receptor in half of the axons duplicates the map, a
+  small one collapses it where the endogenous gradient is steep (`tests/test_ligand_matching.py`). Inactive without
+  its gene; existing networks unchanged. Streamed growth now also passes `expression_names` to guidance rules.
+- `examples/retinothalamic.py --map-source ligand [--competition c]`: the map from `ligand_matching` (EphA + EphA3 /
+  EphB against relay ephrin gradients), with two knock-in conditions, EphA3ki and EphA3het, and knock-in metrics
+  (`r_x` per population, nasal / temporal offsets). The knock-in duplicates the map; no collapse with the model's
+  shallow EphA gradient (`docs/use-cases/retinothalamic.md`). The `B` and `expression` projects are unchanged.
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells

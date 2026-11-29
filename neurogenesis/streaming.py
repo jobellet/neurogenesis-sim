@@ -298,6 +298,8 @@ def grow_axons_streaming(
             if hasattr(tissue, "expression") and tissue.expression.shape[1] > 0:
                 ctx.expression_src = tissue.expression[chunk_src_indices]  # type: ignore
                 ctx.expression_dst = tissue.expression[dst_indices]  # type: ignore
+                ctx.expression_src_all = tissue.expression[src_indices]  # type: ignore  (whole projection, for ranks)
+                ctx.expression_names = list(tissue.expression_names)  # type: ignore
 
             ctx.shift = shift_vec
 
