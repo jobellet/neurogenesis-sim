@@ -19,6 +19,7 @@ results describe **this simulation**. The analysis was chosen after the toy runs
 
 ../hypotheses/2026-11-29-retinocollicular-reverse
 ../hypotheses/2026-11-29-retinocollicular-activity
+../hypotheses/2026-11-29-retinocollicular-fit-plan
 ```
 
 ## Data
