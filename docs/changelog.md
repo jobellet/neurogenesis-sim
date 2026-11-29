@@ -29,6 +29,11 @@
   activity (Tsigankov & Koulakov 2006); knock-in example `--model energy` with the published parameters. With nothing
   tuned, the ki/+ collapse point appears (0.71 in 10 of 10 seeds; data 0.76); the nasal gaps are too wide and the WT
   map is shifted (`docs/use-cases/retinocollicular-knockin.md`).
+- Knock-in example: `--sc-outline`, `--reverse-strength`, `--phenotypes`, `--seed-start`. Planned fit
+  (`docs/hypotheses/2026-11-29-retinocollicular-fit-plan.md`): outline plus reverse signalling (strength 90, fitted on
+  WT and ki/ki) halves the WT error and lowers the held-out ki/+ error, but predicts the collapse point too early
+  (0.60; data 0.76).
+- `docs/RESEARCH_PROTOCOL.md`: draft research protocol for simulation studies, for the maintainer to approve.
 - `refine_by_activity`: optional `waves.radius` (wave domains). Knock-in example `--refine baseline|activity` (broad
   projection, then local waves, STDP and competitive elimination). Pre-registered test
   (`docs/hypotheses/2026-11-29-retinocollicular-activity.md`): refinement keeps and sharpens the WT map but does not

@@ -208,6 +208,40 @@ What this shows, in this simulation:
 
 Per-seed values: `retinocollicular-knockin-energy-results.json` next to this page (model outputs only).
 
+(retinocollicular-fit)=
+## Adding reverse signalling and the collicular outline, fitted on WT and ki/ki (2026-11-29)
+Two known elements were added to the stochastic wiring model:
+- the adult collicular outline used by the reference;
+- reverse signalling: measured retinal ephrin-A repelled by measured collicular EphA, with an unmeasured strength
+  alpha_R.
+
+The strength was fitted on **WT and ki/ki only**, and ki/+ was kept as the test, following a plan committed before
+any run: {doc}`../hypotheses/2026-11-29-retinocollicular-fit-plan`. The fit chose alpha_R = 90, the largest value of
+the planned grid.
+
+    python examples/retinocollicular_knockin.py --data <dataset dir> --model energy --sc-outline --reverse-strength 90 \
+        --seed-start 10 --seeds 10 --jobs 4
+
+![Termination zones of the fitted model on new seeds](../_static/media/retinocollicular_knockin_tz_fitted.png)
+
+*Fitted model (outline, alpha_R 90), new seeds 10–19, against the data.*
+
+| Seeds 10–19 | WT RMSE | ki/ki RMSE | ki/ki pairs merged (data: none) | ki/+ RMSE (held out) | ki/+ collapse point (data 0.76) |
+|---|---:|---:|---|---:|---|
+| published parameters | 0.103 | 0.137 | at 0.92 in 2 of 10 seeds | 0.147 | 0.71 |
+| + outline + reverse (fitted) | **0.052** | **0.087** | at 0.92 in 10 of 10 seeds | **0.102** | 0.60 |
+
+In this simulation:
+- The fitted model matches the WT map and most of both knock-ins much better than the published parameter set,
+  including the held-out ki/+ phenotype (error 0.147 → 0.102).
+- **It predicts the collapse point too early:** 0.60, against 0.76 measured and 0.71 without the additions. The planned
+  test of the collapse point therefore fails.
+- Both remaining errors are in temporal retina, at the anterior colliculus. In ki/ki the measured Isl2− TZ stays at
+  0.40, while the model's falls to 0.10. Something that keeps the two populations apart at the anterior edge is still
+  missing (an interpretation, not tested).
+
+Per-seed values: `retinocollicular-knockin-fit-results.json` next to this page (model outputs only).
+
 ## Limits and next steps
 - Reverse signalling (above) reduces the over-separation but does not give the collapse point. Neither does
   activity-dependent refinement as implemented (reweighting of existing synapses after a broad projection). A
