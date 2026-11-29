@@ -185,6 +185,7 @@ background/developmental-questions
 development/roadmap
 development/contributing
 development/agents
+development/research-protocol
 development/extending
 development/third-party
 faq
