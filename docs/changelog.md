@@ -15,6 +15,29 @@
   EphB against relay ephrin gradients), with two knock-in conditions, EphA3ki and EphA3het, and knock-in metrics
   (`r_x` per population, nasal / temporal offsets). The knock-in duplicates the map; no collapse with the model's
   shallow EphA gradient (`docs/use-cases/retinothalamic.md`). The `B` and `expression` projects are unchanged.
+- `examples/retinocollicular_knockin.py` and the dataset manifest `examples/datasets/hjorth2015-retinalmap.json`
+  (RetinalMap, Hjorth et al. 2015, ModelDB 183251, GPL-2.0, fetched, not copied): measured mouse Eph / ephrin
+  gradients, `ligand_matching` through `grow_axons`, termination zones compared with the WT, Isl2-EphA3 ki/ki and ki/+
+  data. With competition, WT RMSE 0.027 and a duplicated ki/ki map; the two maps are too far apart and the ki/+
+  collapse point comes too late (0.96 against 0.76) at every competition value
+  (`docs/use-cases/retinocollicular-knockin.md`).
+- `ligand_matching`: optional `reverse` term (axons ranked by `R − w·A`, a countergradient ligand on the axons;
+  relative matching only). Pre-registered test in the knock-in comparison
+  (`docs/hypotheses/2026-11-29-retinocollicular-reverse.md`): it narrows the knock-in gaps in every seed and lowers
+  the knock-in errors, but does not give the ki/+ collapse point at any weight.
+- `stochastic_wiring` stage (C8): Markov-chain synapse remodelling with chemistry, competition and correlated
+  activity (Tsigankov & Koulakov 2006); knock-in example `--model energy` with the published parameters. With nothing
+  tuned, the ki/+ collapse point appears (0.71 in 10 of 10 seeds; data 0.76); the nasal gaps are too wide and the WT
+  map is shifted (`docs/use-cases/retinocollicular-knockin.md`).
+- Knock-in example: `--sc-outline`, `--reverse-strength`, `--phenotypes`, `--seed-start`. Planned fit
+  (`docs/hypotheses/2026-11-29-retinocollicular-fit-plan.md`): outline plus reverse signalling (strength 90, fitted on
+  WT and ki/ki) halves the WT error and lowers the held-out ki/+ error, but predicts the collapse point too early
+  (0.60; data 0.76).
+- `docs/RESEARCH_PROTOCOL.md`: draft research protocol for simulation studies, for the maintainer to approve.
+- `refine_by_activity`: optional `waves.radius` (wave domains). Knock-in example `--refine baseline|activity` (broad
+  projection, then local waves, STDP and competitive elimination). Pre-registered test
+  (`docs/hypotheses/2026-11-29-retinocollicular-activity.md`): refinement keeps and sharpens the WT map but does not
+  pull the ki/+ maps together; the collapse point does not move (9 of 10 seeds).
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells

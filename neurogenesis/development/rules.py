@@ -265,7 +265,11 @@ def ligand_matching(ctx):
       ligand: gene name (target cells' expression) or {"profile": "exp", "rate": k} / {"profile": "linear",
         "floor": f}, optionally "reverse": true (default: increasing along the axis);
       axis: 0, 1 or 2; sign: "repel" (default) or "attract"; competition: c (default 1);
-      set_point: s0, required when c < 1.
+      set_point: s0, required when c < 1;
+      reverse: {"ligand": gene name(s) on the source cells, "weight": w} (optional; relative matching only, c = 1):
+        reverse signalling by a countergradient ligand on the axons (e.g. retinal ephrin-A repelled by target EphA;
+        Rashid et al., 2005, Neuron): axons are ranked by R - w A instead of R (A: summed axon ligand levels, >= 0).
+        The target side is unchanged, since only the order of target positions matters in relative matching.
     The listed axes replace the target from B. Deterministic, O(Ns log Ns + Nd); in streamed growth the ranking uses
     every source cell of the projection (ctx.expression_src_all), not only the chunk.
     """
@@ -310,6 +314,20 @@ def ligand_matching(ctx):
         R, R_all = expr[:, cols].sum(1), expr_all[:, cols].sum(1)
         if np.any(R_all < 0):
             raise ValueError("ligand_matching: receptor levels must be >= 0")
+        rev = e.get("reverse")
+        S, S_all = R, R_all                                       # ranking score
+        if rev is not None:
+            if c != 1.0:
+                raise ValueError("ligand_matching: 'reverse' is defined for relative matching only (competition 1)")
+            w_rev = float(rev.get("weight", 1.0))
+            if w_rev < 0:
+                raise ValueError(f"ligand_matching: reverse weight {w_rev} must be >= 0")
+            rl = rev["ligand"]
+            rcols = [col(g, expr.shape[1]) for g in (rl if isinstance(rl, (list, tuple)) else [rl])]
+            A, A_all = expr[:, rcols].sum(1), expr_all[:, rcols].sum(1)
+            if np.any(A_all < 0):
+                raise ValueError("ligand_matching: reverse ligand levels must be >= 0")
+            S, S_all = R - w_rev * A, R_all - w_rev * A_all
 
         coord = ctx.pos_dst[:, axis]
         lig = e["ligand"]
@@ -326,8 +344,8 @@ def ligand_matching(ctx):
 
         t = np.zeros(len(R))
         if c > 0:
-            s = np.sort(R_all)
-            q = (np.searchsorted(s, R, "left") + np.searchsorted(s, R, "right")) / (2.0 * len(s))   # mid-rank in (0, 1)
+            s = np.sort(S_all)
+            q = (np.searchsorted(s, S, "left") + np.searchsorted(s, S, "right")) / (2.0 * len(s))   # mid-rank in (0, 1)
             t += c * inv(np.quantile(L_dst, 1.0 - q if repel else q))
         if c < 1:
             if "set_point" not in e:

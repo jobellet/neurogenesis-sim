@@ -264,18 +264,44 @@ rule of `neurogenesis.spiking.plasticity` once to the weights. Dead cells are co
 | `restore_modes` | False | restore every cell's `mode` and `poisson_hz` after the stage, so drivers act only during it |
 | `ext_current` | none | external current per cell (array, or `{cell id: current}`) |
 | `spikes` | none | a (ticks, N) spike raster used instead of simulating |
-| `waves` | none | spontaneous waves: `sources` (cell ids or points), `speed` (space units per tick), `interval`, `duration` (ticks), `amplitude` (current), `cells` (`{region, cell_type}`: the cells the waves reach; default all) |
+| `waves` | none | spontaneous waves: `sources` (cell ids or points), `speed` (space units per tick), `interval`, `duration` (ticks), `amplitude` (current), `cells` (`{region, cell_type}`: the cells the waves reach; default all), `radius` (the wave stops at this distance from its source: a wave domain, Feller et al. 1997, Neuron; default unlimited) |
 | `twitches` | none | motor twitches with sensory feedback: `motor_cells`, `sensory_cells`, `interval`, `duration`, `amplitude`, feedback `delay` and `gain` |
 | `record` | false | keep the (ticks, N) spike raster on the tissue (`_activity_spikes`, in memory only) for `competitive_elimination` |
 
 Without `rule` the stage is a no-op . Limits: plasticity acts on magnitudes and keeps synapse signs; weights
 are cast to integers. The three-factor eligibility counts arrivals that coincide with a postsynaptic spike in the same tick. **Not implemented:** pruning inside the stage (follow with `prune`), other neuron models.
 
+**`stochastic_wiring` (C8, `neurogenesis/stages/stochastic_wiring.py`).** Remodels a projection `src->dst` by a
+Markov chain over synapse units (Koulakov & Tsigankov 2004, BMC Neurosci; Tsigankov & Koulakov 2006, J Comput
+Neurosci; as used by Hjorth et al. 2015, Dev Neurobiol). Each step proposes adding a unit between a random source and a
+random target, then removing a unit chosen uniformly among all units; a proposal is accepted with probability
+1 / (1 + exp(4 ΔE)). E sums chemistry (`chemistry`: pairs of a source and a target label with strength `alpha`,
+positive = repulsion), competition (`competition`: A n^α + B n^β per axon, D n^δ + E n^ε per target; defaults
+−500, 1, 1, 0 and 0.5, 2, 2, 0.5) and correlated activity (`activity`: `gamma`, source correlation length `b`,
+target kernel width `a`, neighbours within 4a, `scaling` default 10⁴ / N_dst).
+| Param | Default | Meaning |
+|---|---|---|
+| `projection` | none | `"src->dst"`, region ids or names in `region_map` |
+| `steps_per_target` | 0 (no-op) | proposal pairs per target cell |
+| `chemistry` | [] | `[{"src": gene(s), "dst": gene(s), "alpha": a}, ...]`, summed expression columns |
+| `competition` | Tsigankov & Koulakov 2006 | A, B, D, E, alpha, beta, delta, epsilon |
+| `activity` | none (gamma 0) | `gamma`, `b` (0.11), `a` (0.03), `scaling` |
+| `max_connections` | 100 | distinct sources per target |
+| `weight_unit`, `w_clip` | 100, 2047 | weight per unit, clip |
+| `conduction_velocity`, `max_delay` | 1, 255 | delays of the new synapses |
+| `bounds_min`, `bounds_size` | cells' bounding box | local frame per region name |
+
+Existing src → dst synapses are the initial state (one unit each) and are replaced; other synapses are kept. All
+random numbers come from the stage's NumPy stream, so the result is the same with or without Numba (optional extra
+`fast`; without it the chain runs in pure Python, for small tissues only). Limits: with activity the source
+correlation table is dense (at most 4096 source cells); time O(steps × K × max_connections) with K target neighbours
+within 4a. **Not implemented:** local jumps (axons restricted near their current position), noise in the labels.
+
 **`competitive_elimination` (C22, `neurogenesis/stages/competition.py`).** Competitive synapse elimination (Willshaw
 1981, Proc R Soc Lond B; Gouzé, Lasry & Changeux 1983, Biol Cybern; Balice-Gordon & Lichtman 1994, Nature). Each
 input's score is its coactivity with its target (presynaptic spikes, after the delay, followed by a target spike within
 `window` ticks, default 5). On every target that spiked at least `min_target_spikes` times (default 1), inputs scoring
-below `fraction` (default 0 = no-op) of the best input onto that target lose `delta` (default 0) of their magnitude
+below `fraction` (default 0 = no-op) of the best input onto that target lose `delta` (default 0; an integer in weight units, not a fraction) of their magnitude
 (sign kept, floored at 0) or, with `remove` (default false), are removed. Silent targets change nothing; synchronous
 inputs score alike and are all kept; non-plastic synapses (K6) compete but are never changed. Activity: `spikes` (a
 (T, N) raster) or the raster recorded by `refine_by_activity` with `record: true`; without either it is a no-op

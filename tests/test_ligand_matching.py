@@ -239,3 +239,42 @@ def test_grow_axons_neutral_and_deterministic():
     unlisted = _grow(_tissue(), {}, seed=1, rules=())
     assert np.array_equal(listed.connectivity.pre, unlisted.connectivity.pre)
     assert np.array_equal(listed.connectivity.post, unlisted.connectivity.post)
+
+
+# --- reverse signalling -----------------------------------------------------------------------------------------------
+
+def _ctx_rev(R, A, ki=None, weight=1.0, competition=1.0):
+    ctx = _ctx(R, ki=ki, spec={"receptor": ["EphA", "EphA3"], "ligand": LIGAND, "axis": 0, "competition": competition,
+                               "set_point": 0.1, "reverse": {"ligand": "ephrinA", "weight": weight}})
+    ctx.expression_src[:, 2] = A
+    return ctx
+
+
+def test_reverse_keeps_a_monotone_order_and_narrows_a_knock_in_gap():
+    """With a countergradient (A falls where R rises) the wild-type order, hence the map, is unchanged; a fixed knock-in
+    is smaller relative to the stretched score range, so knock-in and wild-type axons of one position come closer."""
+    x = _x()
+    R, A = _endogenous(x), 2.0 * np.exp(-3.0 * x)
+    base = _targets(_ctx(R))
+    assert np.array_equal(_targets(_ctx_rev(R, A, weight=0.0)), base)
+    assert np.array_equal(_targets(_ctx_rev(R, A, weight=1.0)), base)
+    ki_mask = (np.arange(len(x)) % 2) == 0
+    ki = np.where(ki_mask, 0.3 * np.ptp(R), 0.0)
+    nasal = x < 0.3
+    def gap(t):
+        return t[nasal & ~ki_mask].mean() - t[nasal & ki_mask].mean()
+    g0 = gap(_targets(_ctx(R, ki=ki)))
+    g1 = gap(_targets(_ctx_rev(R, A, ki=ki, weight=1.0)))
+    assert g0 > 0.25 and 0 <= g1 < 0.5 * g0
+
+
+def test_reverse_errors():
+    x = _x()
+    with pytest.raises(ValueError, match="relative"):
+        RULE(_ctx_rev(_endogenous(x), np.ones(len(x)), competition=0.5))
+    with pytest.raises(ValueError, match=">= 0"):
+        RULE(_ctx_rev(_endogenous(x), np.ones(len(x)), weight=-1.0))
+    with pytest.raises(ValueError, match="Robo"):
+        ctx = _ctx_rev(_endogenous(x), np.ones(len(x)))
+        ctx.gd["ligand_matching"]["reverse"]["ligand"] = "Robo"
+        RULE(ctx)

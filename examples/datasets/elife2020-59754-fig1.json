@@ -1,0 +1,13 @@
+{
+ "id": "elife2020-59754-fig1",
+ "title": "qPCR of ephrin-A and EphA in nasal, central and temporal retina (P1/P2) and in SC/V1 (eLife 2020;9:e59754, Figure 1 source data)",
+ "license": "CC BY 4.0 (eLife's licence for articles and their source data; check the article page)",
+ "citation": "New insights on the modeling of the molecular mechanisms underlying neural maps alignment in the midbrain. eLife 2020;9:e59754 (Reber laboratory). Figure 1 source data 1.",
+ "url": "https://elifesciences.org/articles/59754",
+ "files": [
+  {"name": "elife-59754-fig1-data1-v1.xlsx",
+   "url": "https://cdn.elifesciences.org/articles/59754/elife-59754-fig1-data1-v1.xlsx",
+   "sha256": "25652364de7929dd45eed3e95ed10797064acb0a4f80b1e93963a0385a085cff", "size": 13746}
+ ],
+ "notes": "Sheet 'Source data fig 1A': fold change from WT nasal for Efna2, Efna3, Efna5 (WT and EphA3 ki/ki) and EphA3 (ki/ki), nasal / central / temporal, one row per animal. Sheet 'Source data fig 1B': knock-in / WT fold change in V1 and SC (not a gradient). Read by examples/retinocollicular_knockin.py (--elife). The positions of the N, C, T samples are not given; the example assumes equal thirds."
+}
