@@ -124,8 +124,9 @@ def expression_gradient(ctx):
     gd["expression_gradient"]: a list of entries, or {"genes": [...], "mode": ...}. Each entry:
       gene: name in tissue.expression_names (or an int column); axis: 0, 1 or 2 (target u, v, w);
       gain (default 1); sign: +1 / "attract" (high expression -> high target coordinate) or -1 / "repel";
-      normalize: "minmax" (default, over the projection's source cells; a constant gene gives 1/2, i.e. no map along
-      its axis) or "none" (raw levels, expected in [0, 1]).
+      normalize: "minmax" (default, over all source cells of the projection: ctx.expression_src_all when streamed
+      growth passes one chunk; a constant gene gives 1/2, i.e. no map along its axis) or "none" (raw levels, expected
+      in [0, 1]).
     mode: "replace" (default; the listed axes ignore B) or "modulate" (the terms are added to the logit of the current
     target). Requires ctx.expression_src (set by grow_axons from tissue.expression); a missing gene raises ValueError.
     """
@@ -140,6 +141,8 @@ def expression_gradient(ctx):
         raise ValueError(f"expression_gradient: projection {ctx.src}->{ctx.dst} has no source expression; "
                          f"run 'express' before 'grow_axons'")
     expr = np.asarray(expr, float)
+    expr_all = getattr(ctx, "expression_src_all", None)
+    expr_all = expr if expr_all is None else np.asarray(expr_all, float)
     names = list(getattr(ctx, "expression_names", None) or [])
     shift = np.broadcast_to(np.asarray(ctx.shift if ctx.shift is not None else 0.0, float), ctx.target.shape)
     logit = np.zeros_like(ctx.target)
@@ -167,7 +170,8 @@ def expression_gradient(ctx):
             raise ValueError(f"expression_gradient: normalize {norm!r} is not one of {_EXPR_NORMS}")
         x = expr[:, col]
         if norm == "minmax":
-            lo, span = x.min(), x.max() - x.min()
+            x_all = expr_all[:, col]
+            lo, span = x_all.min(), x_all.max() - x_all.min()
             x = (x - lo) / span if span > 0 else np.full_like(x, 0.5)
         logit[:, axis] += 4.0 * float(e.get("gain", 1.0)) * sign * (x - 0.5)
         axes.add(axis)
