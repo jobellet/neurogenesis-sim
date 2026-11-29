@@ -338,7 +338,8 @@ Still open:
   `expression_gradient` target rule now reads graded genes; the variant above uses it with the EphA knockout as a null
   allele. The expression profiles and the ligand side (no ephrin gradient in the relay: the rule maps receptor level to
   a target coordinate directly) are still made up, and the rule has no competition between axons (Brown et al. 2000,
-  Cell: relative, not absolute, EphA levels).
+  Cell: relative, not absolute, EphA levels). The `ligand_matching` target rule (`docs/EXTENDING.md`) now has both a
+  target ligand and competition between axons; this example does not use it yet, so the results above are unchanged.
 - Before the reported runs, the activity regime was set on pilot seeds 100–102 (not reported): wave drive of one
   600-unit tick (larger drive made RGCs and relay cells fire for tens of ticks), relay refractory period 5 ticks and a
   weak interneuron projection (otherwise the relay fired continuously under immature GABA), `scale` before `prune`, and

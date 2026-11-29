@@ -180,6 +180,161 @@ def expression_gradient(ctx):
     ctx.target[:, m] = 1.0 / (1.0 + np.exp(-np.clip(base + logit[:, m], -30.0, 30.0)))
 
 
+_LIGAND_PROFILES = ("exp", "linear")
+
+
+def _ligand_profile(spec, coord):
+    """Ligand level at local coordinates `coord` (in [0, 1]) for an analytic profile, and its inverse t(L).
+    "exp": L = exp(rate (t - 1)), "linear": L = floor + (1 - floor) t; "reverse": true mirrors t -> 1 - t."""
+    kind = spec.get("profile", "exp")
+    if kind not in _LIGAND_PROFILES:
+        raise ValueError(f"ligand_matching: ligand profile {kind!r} is not one of {_LIGAND_PROFILES}")
+    rev = bool(spec.get("reverse", False))
+    if kind == "exp":
+        rate = float(spec.get("rate", 2.0))
+        if rate <= 0:
+            raise ValueError(f"ligand_matching: exp profile rate {rate} must be > 0")
+        lo = np.exp(-rate)
+        fwd = lambda t: np.exp(rate * (t - 1.0))                                  # noqa: E731
+        inv = lambda L: 1.0 + np.log(np.clip(L, lo, 1.0)) / rate                  # noqa: E731
+    else:
+        floor = float(spec.get("floor", 0.0))
+        if not 0.0 <= floor < 1.0:
+            raise ValueError(f"ligand_matching: linear profile floor {floor} must be in [0, 1)")
+        fwd = lambda t: floor + (1.0 - floor) * t                                 # noqa: E731
+        inv = lambda L: (np.clip(L, floor, 1.0) - floor) / (1.0 - floor)          # noqa: E731
+    if rev:
+        return fwd(1.0 - coord), (lambda L: 1.0 - inv(L))
+    return fwd(coord), inv
+
+
+def _isotonic(y, w):
+    """Weighted least-squares non-decreasing fit of y (pool adjacent violators; len(y) is a small number of bins)."""
+    vals, wts, cnt = [], [], []
+    for yi, wi in zip(y, w):
+        vals.append(float(yi)); wts.append(float(wi)); cnt.append(1)
+        while len(vals) > 1 and vals[-2] > vals[-1]:
+            v2, w2, c2 = vals.pop(), wts.pop(), cnt.pop()
+            vals[-1] = (vals[-1] * wts[-1] + v2 * w2) / (wts[-1] + w2)
+            wts[-1] += w2
+            cnt[-1] += c2
+    return np.repeat(vals, cnt)
+
+
+def _measured_inverse(coord, L):
+    """Inverse t(L) of a ligand read from target cells: mean level in up to 64 bins along the axis, made monotone
+    (direction from the sign of the correlation, pool adjacent violators), then interpolated. O(Nd)."""
+    nb = int(np.clip(len(coord) // 8, 2, 64))
+    b = np.minimum((np.clip(coord, 0.0, 1.0) * nb).astype(int), nb - 1)
+    n = np.bincount(b, minlength=nb).astype(float)
+    keep = n > 0
+    tc = (np.bincount(b, coord, nb)[keep] / n[keep])
+    lv = (np.bincount(b, L, nb)[keep] / n[keep])
+    if len(tc) < 2 or np.ptp(L) == 0:
+        raise ValueError("ligand_matching: the target cells' ligand is constant along the axis; it cannot set a map")
+    up = np.corrcoef(tc, lv)[0, 1] >= 0 if np.ptp(lv) > 0 else True
+    fit = _isotonic(lv if up else -lv, n[keep])
+    fit = fit if up else -fit
+    order = np.argsort(fit, kind="stable")
+    fs, ts = fit[order], tc[order]
+    u, start = np.unique(fs, return_index=True)            # flat runs: one level, their mean coordinate
+    tm = np.add.reduceat(ts, start) / np.diff(np.r_[start, len(ts)])
+    return lambda x: np.interp(x, u, tm) if len(u) > 1 else np.full_like(np.asarray(x, float), tm[0])
+
+
+@register("target", "ligand_matching")
+def ligand_matching(ctx):
+    """Receptor–ligand matching with competition for target space (EphA / ephrin-A countergradients).
+
+    Each source axon carries a receptor level R (sum of the listed source expression columns, raw levels); the target
+    carries a ligand L along one axis, read from target cells' expression or an analytic profile. Two terms, blended
+    in target coordinates with weight `competition` c in [0, 1]:
+      absolute (c = 0; Gierer, 1983, Proc R Soc Lond B): the axon goes where its signal balances a set point,
+        R L(t) = s0 for "repel" (high R -> low ligand), L(t) = s0 R for "attract";
+      relative (c = 1; Reber et al., 2004, Nature; Brown et al., 2000, Cell): axons sort by R among all axons of the
+        projection and share the target cells in order of ligand level (1D monotone matching of the two distributions,
+        so each target cell receives the same share of axons). Raising R in a subset of axons (e.g. an EphA3 knock-in)
+        therefore moves the other axons too, which a purely absolute rule cannot do.
+
+    gd["ligand_matching"]: an entry or a list of entries, one per axis:
+      receptor: gene name or list of names in tissue.expression_names (or int columns); levels are summed, >= 0;
+      ligand: gene name (target cells' expression) or {"profile": "exp", "rate": k} / {"profile": "linear",
+        "floor": f}, optionally "reverse": true (default: increasing along the axis);
+      axis: 0, 1 or 2; sign: "repel" (default) or "attract"; competition: c (default 1);
+      set_point: s0, required when c < 1.
+    The listed axes replace the target from B. Deterministic, O(Ns log Ns + Nd); in streamed growth the ranking uses
+    every source cell of the projection (ctx.expression_src_all), not only the chunk.
+    """
+    spec = ctx.gd.get("ligand_matching")
+    if spec is None:
+        return
+    entries = [spec] if isinstance(spec, dict) else list(spec)
+    expr = getattr(ctx, "expression_src", None)
+    if expr is None or np.asarray(expr).size == 0:
+        raise ValueError(f"ligand_matching: projection {ctx.src}->{ctx.dst} has no source expression; "
+                         f"run 'express' before 'grow_axons'")
+    expr = np.asarray(expr, float)
+    expr_all = np.asarray(getattr(ctx, "expression_src_all", None) if getattr(ctx, "expression_src_all", None)
+                          is not None else expr, float)
+    names = list(getattr(ctx, "expression_names", None) or [])
+
+    def col(g, width):
+        if isinstance(g, str):
+            if g not in names:
+                raise ValueError(f"ligand_matching: gene {g!r} is not in expression_names {names}; name the columns "
+                                 f"with express(names=...)")
+            return names.index(g)
+        c = int(g)
+        if not 0 <= c < width:
+            raise ValueError(f"ligand_matching: column {c} is outside the {width} expression columns")
+        return c
+
+    target = ctx.target.copy()
+    for e in entries:
+        axis = int(e["axis"])
+        if axis not in (0, 1, 2):
+            raise ValueError(f"ligand_matching: axis {axis} is not 0, 1 or 2")
+        sign = e.get("sign", "repel")
+        if sign not in ("repel", "attract", 1, -1):
+            raise ValueError(f"ligand_matching: sign {sign!r} is not 'repel' or 'attract'")
+        repel = sign in ("repel", -1)
+        c = float(e.get("competition", 1.0))
+        if not 0.0 <= c <= 1.0:
+            raise ValueError(f"ligand_matching: competition {c} is not in [0, 1]")
+        rec = e["receptor"]
+        cols = [col(g, expr.shape[1]) for g in (rec if isinstance(rec, (list, tuple)) else [rec])]
+        R, R_all = expr[:, cols].sum(1), expr_all[:, cols].sum(1)
+        if np.any(R_all < 0):
+            raise ValueError("ligand_matching: receptor levels must be >= 0")
+
+        coord = ctx.pos_dst[:, axis]
+        lig = e["ligand"]
+        if isinstance(lig, dict):
+            L_dst, inv = _ligand_profile(lig, coord)
+        else:
+            dexp = getattr(ctx, "expression_dst", None)
+            if dexp is None or np.asarray(dexp).size == 0:
+                raise ValueError(f"ligand_matching: ligand gene {lig!r} needs target expression; run 'express' on the "
+                                 f"target region or give an analytic profile")
+            dexp = np.asarray(dexp, float)
+            L_dst = dexp[:, col(lig, dexp.shape[1])]
+            inv = _measured_inverse(coord, L_dst)
+
+        t = np.zeros(len(R))
+        if c > 0:
+            s = np.sort(R_all)
+            q = (np.searchsorted(s, R, "left") + np.searchsorted(s, R, "right")) / (2.0 * len(s))   # mid-rank in (0, 1)
+            t += c * inv(np.quantile(L_dst, 1.0 - q if repel else q))
+        if c < 1:
+            if "set_point" not in e:
+                raise ValueError("ligand_matching: competition < 1 needs a 'set_point' (s0)")
+            s0 = float(e["set_point"])
+            Lstar = s0 / np.maximum(R, 1e-12) if repel else s0 * R
+            t += (1.0 - c) * inv(np.clip(Lstar, L_dst.min(), L_dst.max()))
+        target[:, axis] = np.clip(t, 0.0, 1.0)
+    ctx.target = target
+
+
 @register("placement", "mosaic")
 def mosaic(ctx, iters=None):
     """Homotypic repulsion (regular mosaics of a cell type): genome["mosaic"][region] = {"spacing": d, "iters": n}; cells

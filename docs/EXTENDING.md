@@ -45,6 +45,7 @@ Built-in rules, each inactive unless its gene is present:
 | target | `topographic` | `guidance[p]["topographic"] = [1, 1, 0]` |
 | target | `lamina` | `guidance[p]["lamina"]` |
 | target | `expression_gradient` | `guidance[p]["expression_gradient"] = [{"gene": "EphA", "axis": 0, "gain": 2, "sign": "attract", "normalize": "minmax"}, ...]` (or `{"genes": [...], "mode": "replace" / "modulate"}`); reads `Tissue.expression` columns named by `express(names=...)`; a missing gene or no expression raises `ValueError` |
+| target | `ligand_matching` | `guidance[p]["ligand_matching"] = {"receptor": ["EphA", "EphA3"], "ligand": "ephrinA" or {"profile": "exp", "rate": 2}, "axis": 0, "sign": "repel", "competition": 1.0}` (or a list, one entry per axis); receptor levels from the source cells' named `Tissue.expression` columns (summed), ligand from the target cells' column (binned, made monotone) or an analytic profile (`exp`, `linear`, `reverse`); `competition` 1 = axons sorted by receptor share the target cells in ligand order (relative signalling: a knock-in in some axons moves the others), 0 = each axon balances `R·L = set_point` alone; deterministic, O(Ns log Ns + Nd) |
 | probability | `identity_expression` | `guidance[p]["type_s"]` |
 | probability | `no_autapse` | always active |
 | probability | `source_sign` | `guidance[p]["source"] = "exc" / "inh"` |

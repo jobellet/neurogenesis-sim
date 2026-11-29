@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- `ligand_matching` target rule for `grow_axons`: receptor levels on source axons matched to a ligand gradient in the
+  target, with competition for target space (relative signalling; Brown et al. 2000, Reber et al. 2004) blended with
+  an absolute set-point balance (Gierer 1983). A knock-in of extra receptor in half of the axons duplicates the map, a
+  small one collapses it where the endogenous gradient is steep (`tests/test_ligand_matching.py`). Inactive without
+  its gene; existing networks unchanged. Streamed growth now also passes `expression_names` to guidance rules.
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells
