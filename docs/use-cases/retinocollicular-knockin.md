@@ -258,6 +258,16 @@ Plan and full tables: {doc}`../hypotheses/2026-11-29-retinocollicular-checks`.
   level is an mRNA measure, and Willshaw (2023, eNeuro) argues that it varies between animals. The collapse point
   alone cannot rank models until that level is known better.
 
+(retinocollicular-dose)=
+## The knock-in dose (exploratory, 2026-11-29)
+On the scale of Willshaw (2023, eNeuro), the extra EphA3 is D_R = 0.37 (ki/+) of the WT EphA span, or 0.41 in the file
+used here. The collapse point of the published model rises smoothly with D_R, from 0.52 at 0.20 to 0.90 at 0.74
+({doc}`../hypotheses/2026-11-29-retinocollicular-dose`). **A single dose, D_R ≈ 0.45 (10–20 % above the published
+estimates), gives both the measured ki/+ collapse point and ki/ki maps that never merge.** The over-separation of the
+two maps in nasal retina is not explained by the dose: it grows with it. So the evidence points to two separate issues:
+the collapse point is set by an uncertain measured value, while the nasal over-separation needs a mechanism, and
+reverse signalling is the one that narrowed it.
+
 ## Limits and next steps
 - Reverse signalling (above) reduces the over-separation but does not give the collapse point. Neither does
   activity-dependent refinement as implemented (reweighting of existing synapses after a broad projection). A
