@@ -14,6 +14,12 @@ target rule (`docs/EXTENDING.md`) through the `grow_axons` stage, with no parame
 results describe **this simulation**. The analysis was chosen after the toy runs of the
 {doc}`retinothalamic example <retinothalamic>`, not pre-registered, so it is exploratory.
 
+```{toctree}
+:hidden:
+
+../hypotheses/2026-11-29-retinocollicular-reverse
+```
+
 ## Data
 The data come from RetinalMap (Hjorth et al. 2015; ModelDB 183251; GPL-2.0). They are not copied into this
 repository: a manifest names the archive and its checksum.
@@ -82,10 +88,48 @@ What this shows, in this simulation:
   likewise found that only one of four published models accounted for the collapse point in the ki/+ mouse (they did
   not test a pure rank model).
 
+(retinocollicular-reverse)=
+## Reverse signalling (pre-registered, 2026-11-29)
+Retinal axons also carry ephrin-A (ephrin-A5 high nasally; Pfeiffenberger et al. 2006), repelled by collicular EphA
+(high anteriorly; Rashid et al. 2005). The `reverse` term of `ligand_matching` ranks the axons by `EphA + EphA3 − w ·
+ephrin-A` (relative matching only); the retinal ephrin-A profile is the measured one. Predictions, primary weight
+w = 1 and the scan w ∈ {0, 0.5, 1, 2, 4} were committed before any run: {doc}`../hypotheses/2026-11-29-retinocollicular-reverse`.
+
+    python examples/retinocollicular_knockin.py --data <dataset dir> --seeds 10 --reverse-weight 1
+
+| w | WT RMSE | ki/ki RMSE | ki/+ RMSE | ki/ki nasal gap (data 0.408) | ki/+ nasal gap (data 0.178) | ki/+ collapse (data 0.76) |
+|---|---:|---:|---:|---:|---:|---|
+| 0 | 0.027 | 0.079 ± 0.003 | 0.119 ± 0.001 | 0.533 ± 0.011 | 0.398 ± 0.010 | 0.96 (8 of 10) |
+| 0.5 | 0.027 | 0.074 ± 0.003 | 0.103 ± 0.001 | 0.510 ± 0.010 | 0.365 ± 0.010 | 0.96 (9 of 10) |
+| **1** | 0.027 | 0.072 ± 0.003 | 0.087 ± 0.001 | 0.488 ± 0.010 | 0.334 ± 0.010 | 0.96 (9 of 10) |
+| 2 | 0.027 | 0.069 ± 0.003 | 0.062 ± 0.002 | 0.442 ± 0.010 | 0.273 ± 0.010 | 0.96 (10 of 10) |
+| 4 | 0.027 | 0.084 ± 0.003 | 0.042 ± 0.002 | 0.348 ± 0.011 | 0.190 ± 0.005 | 0.96 (10 of 10) |
+
+Nasal gap: mean over injections at x < 0.3 of the Isl2− minus the Isl2+ TZ. Per-seed values:
+`retinocollicular-knockin-reverse-results.json` next to this page (model outputs only).
+
+![Termination zones with reverse signalling, w = 1](../_static/media/retinocollicular_knockin_tz_reverse_w1.png)
+
+*As the first figure, with reverse signalling at w = 1.*
+
+Outcome of the predictions, in this simulation:
+- The WT map does not change (identical synapses in 9 of 10 seeds; in one seed a tie between two RGCs' EphA levels is
+  broken, moving TZs by ≤ 0.003). The pre-registered wording ("identical") therefore did not hold strictly.
+- Reverse signalling brings the two knock-in maps closer, in every seed, and lowers both knock-in errors at w = 1.
+  The effect grows with w, and at w = 4 the ki/ki maps come closer than measured.
+- It does **not** produce the collapse point: at every w the ki/+ pairs merge only at the last injection (0.96).
+  At w = 4 the ki/+ gap is nearly flat across the retina (0.16–0.24) instead of vanishing from 0.76.
+- No single w is best for both knock-ins (ki/ki best at w = 2, ki/+ at w = 4).
+
+So, in this model, reverse signalling corrects most of the over-separation but not the collapse. Something must
+bring knock-in and wild-type axons from the same temporal position together. Correlated activity of neighbouring
+RGCs, which are intermingled Isl2+ and Isl2− cells, is the candidate: it is part of the model of Koulakov and
+Tsigankov (2004, BMC Neurosci), the one model in Hjorth et al. (2015) that accounted for the collapse point.
+
 ## Limits and next steps
-- The model has no axon–axon interaction beyond sharing the target. Retinal ephrin-A (reverse signalling; in the data
-  file but not used here) and activity-dependent refinement are absent. Both are candidate reasons for the
-  over-separation; adding them is the next test.
+- The model has no axon–axon interaction beyond sharing the target. Reverse signalling (above) reduces the
+  over-separation but does not give the collapse point. Activity-dependent refinement (correlated firing of
+  neighbouring RGCs) is absent and is the next test.
 - The merge threshold (0.10), the strip width and σ are choices made before looking at the knock-in results, but
   not pre-registered. With σ = 0.03 a model TZ has a width of about 0.07.
 - The EphB / ephrin-B axis uses placeholders, so only the anterior–posterior axis is compared.

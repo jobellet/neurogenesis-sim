@@ -16,6 +16,10 @@
   data. With competition, WT RMSE 0.027 and a duplicated ki/ki map; the two maps are too far apart and the ki/+
   collapse point comes too late (0.96 against 0.76) at every competition value
   (`docs/use-cases/retinocollicular-knockin.md`).
+- `ligand_matching`: optional `reverse` term (axons ranked by `R − w·A`, a countergradient ligand on the axons;
+  relative matching only). Pre-registered test in the knock-in comparison
+  (`docs/hypotheses/2026-11-29-retinocollicular-reverse.md`): it narrows the knock-in gaps in every seed and lowers
+  the knock-in errors, but does not give the ki/+ collapse point at any weight.
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells

@@ -41,3 +41,23 @@ spread of scores. Temporally, ephrin-A5 is near 0 and EphA dominates.
 Seeds 0–9, `python examples/retinocollicular_knockin.py --data <dataset dir> --seeds 10 --reverse-weight w` for each w
 of the scan, on one commit. Mean ± SD per phenotype; paired differences against w = 0 per seed. Each prediction is
 reported as held / not held, whatever the outcome.
+
+## Outcome (appended 2026-11-29, after the runs)
+Code commit `a695cd0` (the note was committed before it, in `c6b57c4`); seeds 0–9, c = 1, w ∈ {0, 0.5, 1, 2, 4},
+table and figure in {doc}`../use-cases/retinocollicular-knockin`. Nasal gap = mean over injections x < 0.3 of the model
+Isl2− TZ minus the Isl2+ TZ (measured: ki/ki 0.408, ki/+ 0.178).
+- R1: **not held as stated.** The WT synapses are identical to w = 0 in 9 of 10 seeds. In the other seed two RGCs have
+  the same EphA level to floating-point precision; at w = 0 they share a mid-rank, and the reverse term orders them,
+  which moves TZs by at most 0.003 (WT RMSE 0.02652 at every w > 0 against 0.02652 at w = 0, differing in the sixth
+  decimal). The prediction should have said "identical up to ties in the receptor level".
+- R2: **held.** At w = 1 the nasal gap is smaller than at w = 0 in 10 of 10 seeds in both knock-ins (ki/ki 0.488 ±
+  0.010 against 0.533 ± 0.011; ki/+ 0.334 ± 0.010 against 0.398 ± 0.010), and the RMSE is lower in 10 of 10 seeds
+  (ki/ki 0.072 against 0.079; ki/+ 0.087 against 0.119).
+- R3: **held.** The ki/+ collapse point stays at 0.96 (9 of 10 seeds merge there; one never merges) at w = 1, and at
+  every w of the scan.
+- R4: **held.** The nasal gap falls monotonically with w in both knock-ins (ki/ki 0.533, 0.510, 0.488, 0.442, 0.348;
+  ki/+ 0.398, 0.365, 0.334, 0.273, 0.190), and at w = 4 the ki/ki gap (0.348) is below the measured 0.408.
+- Not predicted: the ki/ki RMSE is lowest at w = 2 (0.069) and rises again at w = 4 (0.084), while the ki/+ RMSE keeps
+  falling (0.042 at w = 4). No single w is best for both knock-ins. At w = 4 the ki/+ gap is nearly flat across the
+  retina (0.16–0.24 up to x = 0.81, 0.13 at 0.90), whereas the measured pairs merge from 0.76: the reverse term
+  shrinks the separation everywhere but does not make it vanish temporally.
