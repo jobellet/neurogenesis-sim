@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- Docs: removed the "Open In Colab" badges from the tutorial and use-case pages. They pointed to `notebooks/*.ipynb`,
+  which do not exist in the repository, so every badge was a broken link.
 - Fix: in streamed growth (`grow_axons_streaming`), `expression_gradient` normalised each gene (`normalize="minmax"`)
   over the current chunk of source cells only, so the map depended on `chunk_size`. It now takes the range from the
   whole projection (`expression_src_all`); non-streamed growth is unchanged (`tests/test_expression_gradient.py`).
