@@ -332,7 +332,7 @@ def refine(tissue, seed, cfg=None, waves_only_region=0):
 # a 0.03, 10000 proposal steps per collicular cell, about 2000 RGCs (disc) and 2025 collicular cells.
 ENERGY = dict(alpha=90.0, beta=135.0, epha_norm=3.54, gamma=0.05 / 8, b=0.11, a=0.03, steps_per_target=10000,
               max_connections=100, n_ret=50, n_sc=45, reverse=0.0, sc_outline=False, ki_scale=1.0, epha_steep=1.0,
-              ephrin_steep=1.0)
+              ephrin_steep=1.0, ki_dose_span=None, isl2_fraction=None)
 
 
 def wire(tissue, seed, cfg=None):
@@ -402,12 +402,26 @@ def two_maps_collapse(tissue, n_bins=50, sep=1.5, min_ratio=0.05):
 def scaled_rows(rows, cfg):
     """Gradient rows with uncertain measured values scaled, for sensitivity checks: `ki_scale` multiplies the EphA3
     knock-in level (C0), `epha_steep` the decay rate C2 of the retinal EphA rows, `ephrin_steep` the C2 of the
-    collicular ephrin-A rows. All 1 = the measured values."""
+    collicular ephrin-A rows. All 1 = the measured values. `ki_dose_span` (Willshaw 2023, eNeuro: the extra EphA3 as a
+    fraction of the WT EphA span, nasal to temporal; 0.37 for ki/+, twice that for ki/ki) replaces the knock-in
+    levels, and `isl2_fraction` the fraction of knock-in RGCs (0.4 in the file, 0.5 in Willshaw 2023)."""
+    span = None
+    if cfg.get("ki_dose_span") is not None:
+        base = [r for r in rows if r["Molecule"] != "EphA3-Isl2"]
+        e = profile(base, "Retina", "NT", "EphA", "WT", np.array([0.0, 1.0]))[0]
+        span = float(e[1] - e[0])
     out = []
     for r in rows:
         r = dict(r)
         if r["Molecule"] == "EphA3-Isl2":
             r["C0"] *= cfg.get("ki_scale", 1.0)
+            if span is not None:
+                hom = r["Isl2homozygous"] > 0
+                r["C0"] = cfg["ki_dose_span"] * span * (2.0 if hom else 1.0)
+            if cfg.get("isl2_fraction") is not None:
+                for ph in ("Isl2homozygous", "Isl2heterozygous"):
+                    if r[ph] > 0:
+                        r[ph] = float(cfg["isl2_fraction"])
         elif r["Structure"] == "Retina" and r["Axis"] == "NT" and r["Molecule"].startswith("EphA"):
             r["C2"] *= cfg.get("epha_steep", 1.0)
         elif r["Structure"] == "SC" and r["Axis"] == "AP" and r["Molecule"].startswith("ephrin"):
@@ -544,7 +558,7 @@ def main():
     ap.add_argument("--phenotypes", default=",".join(PHENOTYPES), help="comma-separated phenotypes to run")
     ap.add_argument("--seed-start", type=int, default=0, help="first seed")
     ap.add_argument("--scale", action="append", default=[], metavar="KEY=VALUE",
-                    help="energy model, sensitivity: ki_scale, epha_steep or ephrin_steep (repeatable)")
+                    help="energy model: ki_scale, epha_steep, ephrin_steep, ki_dose_span or isl2_fraction (repeatable)")
     ap.add_argument("--refine", choices=("none", "baseline", "activity"), default="none",
                     help="activity: broad projection + wave refinement (REFINE); baseline: the broad projection only")
     ap.add_argument("--reverse-weight", type=float, default=None,
@@ -563,7 +577,7 @@ def main():
             ecfg["reverse"] = args.reverse_strength
         for kv in args.scale:
             k, v = kv.split("=")
-            if k not in ("ki_scale", "epha_steep", "ephrin_steep"):
+            if k not in ("ki_scale", "epha_steep", "ephrin_steep", "ki_dose_span", "isl2_fraction"):
                 ap.error(f"--scale: unknown key {k!r}")
             ecfg[k] = float(v)
         if args.small:
