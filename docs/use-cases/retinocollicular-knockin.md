@@ -244,6 +244,19 @@ In this simulation:
 
 Per-seed values: `retinocollicular-knockin-fit-results.json` next to this page (model outputs only).
 
+(retinocollicular-checks)=
+## Checks: how the collapse point is measured, and how sensitive it is (exploratory, 2026-11-29)
+Plan and full tables: {doc}`../hypotheses/2026-11-29-retinocollicular-checks`.
+- **Measurement.** Our measure agrees within about 0.03 with the label-free two-cluster measure of Hjorth et al.
+  (2015) (`two_maps_collapse`). The published model's maps join abruptly, as in the data, so its collapse point
+  (0.71) does not depend on the threshold. The fitted model's maps narrow gradually, so its value (0.60) does.
+- **Sensitivity.** The EphA3 knock-in level dominates. Changing it by ±30 % moves the collapse point of the published
+  model from 0.60 to 0.78 (data 0.76); at × 1.3 the ki/ki maps also stay split, as in the data. ±20 % in the
+  steepness of the EphA or ephrin-A gradients barely moves the collapse point.
+- **Reading:** the remaining mismatch is within what a plausible error in one measured value explains. The knock-in
+  level is an mRNA measure, and Willshaw (2023, eNeuro) argues that it varies between animals. The collapse point
+  alone cannot rank models until that level is known better.
+
 ## Limits and next steps
 - Reverse signalling (above) reduces the over-separation but does not give the collapse point. Neither does
   activity-dependent refinement as implemented (reweighting of existing synapses after a broad projection). A
