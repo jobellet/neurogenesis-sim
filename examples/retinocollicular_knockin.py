@@ -362,8 +362,10 @@ def two_maps_collapse(tissue, n_bins=50, sep=1.5, min_ratio=0.05):
     synapses (one entry per synapse, units ignored, as there) are split into two clusters; the strip has two maps if
     the cluster means differ by more than sep * (SD1 + SD2) and the smaller cluster holds more than `min_ratio` of
     the larger. The split is the exact 1D two-means optimum (sort, best of all cut points), deterministic where the
-    reference used random k-means. Returns (collapse x: centre of the first strip from nasal with one map, inf if all
-    strips have two maps, 0 if none has; per-strip flags)."""
+    reference used random k-means. The criterion assumes bell-shaped termination zones: a flat (uniform) target
+    distribution always splits into "two maps" (half-width apart against 1.5 x the summed SDs, 0.43 of the width).
+    Returns (collapse x: centre of the first strip from nasal with one map, inf if all strips have two maps, 0 if none
+    has; per-strip flags)."""
     c = tissue.connectivity
     nr = int((tissue.region == 0).sum())
     m = (tissue.region[c.pre] == 0) & (tissue.region[c.post] == 1)

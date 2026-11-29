@@ -381,8 +381,8 @@ def test_retinocollicular_knockin_energy_model_cli(tmp_path):
 
 
 def test_two_maps_collapse_finds_where_two_clusters_merge():
-    """two_maps_collapse (method of Hjorth et al. 2015): strips with two well separated target clusters count as two
-    maps; the collapse point is the first strip with one cluster."""
+    """two_maps_collapse (method of Hjorth et al. 2015): strips with two well separated, bell-shaped target clusters
+    count as two maps; the collapse point is the first strip with one cluster."""
     sys.path.insert(0, str(ROOT))
     from examples.retinocollicular_knockin import two_maps_collapse
     from neurogenesis.tissue import SparseConnectivity, Tissue
@@ -391,10 +391,11 @@ def test_two_maps_collapse_finds_where_two_clusters_merge():
     t = Tissue.empty()
     t.add_cells(n + 100, positions=np.r_[np.c_[rx, np.zeros((n, 2))], np.c_[np.linspace(0, 1, 100), np.zeros(100), np.full(100, 10.0)]],
                 region=np.repeat([0, 1], [n, 100]))
+    bump = [-6, -4, -3, -2, -2, -1, -1, -1, 0, 0, 0, 0, 1, 1, 1, 2, 2, 3, 4, 6]    # bell-shaped TZ (target offsets)
     pre, post = [], []
-    for i, x in enumerate(rx):                                   # two clusters 0.4 apart below x = 0.6, one above
-        targets = [20, 21, 60, 61] if x < 0.6 else [40, 41, 42, 43]
-        pre += [i] * 4
+    for i, x in enumerate(rx):                                   # two TZs 0.4 apart below x = 0.6, one above
+        targets = [20 + o for o in bump] + [60 + o for o in bump] if x < 0.6 else [40 + o for o in bump]
+        pre += [i] * len(targets)
         post += [n + j for j in targets]
     t.connectivity = SparseConnectivity(np.array(pre, np.int32), np.array(post, np.int32), np.ones(len(pre), np.int32),
                                         np.ones(len(pre), np.int32))
