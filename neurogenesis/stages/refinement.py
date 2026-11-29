@@ -277,8 +277,13 @@ class RefineByActivityStage:
                 w_duration = int(resolve(wave_cfg.get("duration", 4), genome, fields))
                 w_amp = int(resolve(wave_cfg.get("amplitude", 3000), genome, fields))
                 w_cells = wave_cfg.get("cells")
+                w_radius = wave_cfg.get("radius")
+                w_radius = None if w_radius is None else float(resolve(w_radius, genome, fields))
+                if w_radius is not None and w_radius <= 0:
+                    raise ValueError(f"refine_by_activity: waves radius {w_radius} must be > 0")
             else:
                 w_cells = None
+                w_radius = None
                 w_sources = [0]
                 w_speed = 1.0
                 w_interval = 50
@@ -319,9 +324,10 @@ class RefineByActivityStage:
                 for pt in src_points:
                     dists = np.linalg.norm(tissue.positions[cols] - pt, axis=1)
                     t_arr = np.round(t_init + dists / w_speed).astype(np.int64)
+                    inside = np.ones(len(cols), bool) if w_radius is None else dists <= w_radius   # wave domain
                     for k in range(max(0, w_duration)):              # vectorised over cells
                         rows = t_arr + k
-                        ok = (rows >= 0) & (rows < ticks)
+                        ok = (rows >= 0) & (rows < ticks) & inside
                         wave_currents[rows[ok], cols[ok]] = np.maximum(wave_currents[rows[ok], cols[ok]], w_amp)
 
         # C) Motor twitches with sensory feedback

@@ -264,7 +264,7 @@ rule of `neurogenesis.spiking.plasticity` once to the weights. Dead cells are co
 | `restore_modes` | False | restore every cell's `mode` and `poisson_hz` after the stage, so drivers act only during it |
 | `ext_current` | none | external current per cell (array, or `{cell id: current}`) |
 | `spikes` | none | a (ticks, N) spike raster used instead of simulating |
-| `waves` | none | spontaneous waves: `sources` (cell ids or points), `speed` (space units per tick), `interval`, `duration` (ticks), `amplitude` (current), `cells` (`{region, cell_type}`: the cells the waves reach; default all) |
+| `waves` | none | spontaneous waves: `sources` (cell ids or points), `speed` (space units per tick), `interval`, `duration` (ticks), `amplitude` (current), `cells` (`{region, cell_type}`: the cells the waves reach; default all), `radius` (the wave stops at this distance from its source: a wave domain, Feller et al. 1997, Neuron; default unlimited) |
 | `twitches` | none | motor twitches with sensory feedback: `motor_cells`, `sensory_cells`, `interval`, `duration`, `amplitude`, feedback `delay` and `gain` |
 | `record` | false | keep the (ticks, N) spike raster on the tissue (`_activity_spikes`, in memory only) for `competitive_elimination` |
 
@@ -275,7 +275,7 @@ are cast to integers. The three-factor eligibility counts arrivals that coincide
 1981, Proc R Soc Lond B; Gouzé, Lasry & Changeux 1983, Biol Cybern; Balice-Gordon & Lichtman 1994, Nature). Each
 input's score is its coactivity with its target (presynaptic spikes, after the delay, followed by a target spike within
 `window` ticks, default 5). On every target that spiked at least `min_target_spikes` times (default 1), inputs scoring
-below `fraction` (default 0 = no-op) of the best input onto that target lose `delta` (default 0) of their magnitude
+below `fraction` (default 0 = no-op) of the best input onto that target lose `delta` (default 0; an integer in weight units, not a fraction) of their magnitude
 (sign kept, floored at 0) or, with `remove` (default false), are removed. Silent targets change nothing; synchronous
 inputs score alike and are all kept; non-plastic synapses (K6) compete but are never changed. Activity: `spikes` (a
 (T, N) raster) or the raster recorded by `refine_by_activity` with `record: true`; without either it is a no-op

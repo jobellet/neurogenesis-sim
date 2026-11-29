@@ -186,13 +186,15 @@ def grow(tissue, gd_entries, seed, sigma=0.03, p0=0.5):
         tissue, {}, {}, np.random.default_rng([seed, 1]))
 
 
-def model_tz(tissue, isl2, injections):
-    """Model TZs (Isl2+, Isl2-) at each injection x: mean collicular x of the synapses of the RGCs in the strip."""
+def model_tz(tissue, isl2, injections, weighted=False):
+    """Model TZs (Isl2+, Isl2-) at each injection x: mean collicular x of the synapses of the RGCs in the strip
+    (weighted by |weight| when `weighted`, as after activity refinement; synapse counts otherwise)."""
     nr = int((tissue.region == 0).sum())
     c = tissue.connectivity
     pos = tissue.positions
-    cnt = np.bincount(c.pre, minlength=nr).astype(float)[:nr]
-    cx = np.bincount(c.pre, pos[c.post, 0], nr)[:nr] / np.maximum(cnt, 1)
+    w = np.abs(c.weight).astype(float) if weighted else np.ones(len(c.pre))
+    cnt = np.bincount(c.pre, w, nr)[:nr]
+    cx = np.bincount(c.pre, w * pos[c.post, 0], nr)[:nr] / np.maximum(cnt, 1e-12)
     rx, ry = pos[:nr, 0], pos[:nr, 1]
     out = np.full((len(injections), 2), np.nan)
     for i, xi in enumerate(injections):
@@ -238,19 +240,68 @@ def compare(model, data, phenotype):
     return out
 
 
-def run(data_path, seeds, competition=1.0, small=False, reverse_weight=None):
+# Activity refinement, set on WT pilot seeds 100-102 only (docs/hypotheses/2026-11-29-retinocollicular-activity.md):
+# local wave domains (radius 0.15 of the retina, 0.003 per tick), STDP, and competitive elimination after each wave.
+REFINE = dict(sigma=0.08, p0=0.12, n_waves=40, wave_ticks=80, speed=0.003, radius=0.15, amplitude=1500, A_plus=20.0,
+              A_minus=21.0, w_max=1000.0, prune=150, scale=1500.0, refractory=5, compete_fraction=0.5,
+              compete_delta=100, baseline=False)
+
+
+def refine(tissue, seed, cfg=None, waves_only_region=0):
+    """Activity-dependent refinement after the broad initial projection: `n_waves` retinal waves (a front starting at a
+    random retinal point, `speed` sheet widths per tick, current `amplitude` for one tick, retina only), each followed
+    by STDP on the retina -> colliculus weights (refine_by_activity); then scaling of each collicular cell's input and
+    pruning of weak synapses. Neighbouring RGCs, Isl2+ and Isl2- alike, fire together, so the rule can pull their
+    terminals together (Koulakov & Tsigankov 2004, BMC Neurosci). Wave origins come from `seed` (example level)."""
+    from neurogenesis.params import Const
+    from neurogenesis.stages.base import Stage
+    cfg = dict(REFINE, **(cfg or {}))
+    tissue.refractory[:] = int(cfg["refractory"])                # one spike per cell per passing wave front
+    rng = np.random.default_rng([seed, 2004])
+    def run_stage(name, op, params, k=0):
+        st = Stage(name=name, operator=op, params={a: Const(b) for a, b in params.items()})
+        return st.run(tissue, {}, {}, np.random.default_rng([seed, 7, k]))
+    for k in range(int(cfg["n_waves"])):
+        origin = [float(rng.random()), float(rng.random()), 0.0]
+        waves = dict(sources=[origin], speed=cfg["speed"], interval=int(cfg["wave_ticks"]), duration=1,
+                     amplitude=int(cfg["amplitude"]), cells={"region": [waves_only_region]})
+        if cfg["radius"] is not None:
+            waves["radius"] = float(cfg["radius"])                   # a wave domain (Feller et al. 1997, Neuron)
+        compete = cfg["compete_fraction"] > 0 and cfg["compete_delta"] > 0
+        tissue = run_stage(f"refine_{k}", "refine_by_activity", dict(
+            rule="stdp", ticks=int(cfg["wave_ticks"]), A_plus=cfg["A_plus"], A_minus=cfg["A_minus"], w_min=0.0,
+            w_max=cfg["w_max"], waves=waves, record=compete), k)
+        if compete:   # inputs much less coactive than a target's best input lose weight (Willshaw 1981)
+            tissue = run_stage(f"compete_{k}", "competitive_elimination", dict(
+                fraction=float(cfg["compete_fraction"]), delta=int(cfg["compete_delta"])), k)
+    tissue = run_stage("scale", "scale", dict(target=float(cfg["scale"])))
+    tissue = run_stage("prune", "prune", dict(threshold=int(cfg["prune"])))
+    return tissue
+
+
+def run(data_path, seeds, competition=1.0, small=False, reverse_weight=None, refine_cfg=None, phenotypes=PHENOTYPES):
+    """Per phenotype and seed: grow (and, with `refine_cfg` (a dict, {} for the defaults), refine by activity from a
+    broad projection of sigma REFINE["sigma"]; with {"baseline": True} the broad projection without refinement), then
+    compare model TZs with the data (weighted by |weight| whenever refine_cfg is given)."""
     rows = load_gradients(data_path)
     sp = default_set_point(rows) if competition < 1 else None
     gd = guidance(competition, sp, reverse_weight)
     kw = dict(n_ret=24, n_sc=36) if small else {}
     res = {}
-    for ph in PHENOTYPES:
+    refining = refine_cfg is not None
+    rcfg = dict(REFINE, **(refine_cfg or {}))
+    for ph in phenotypes:
         data = load_tz(data_path, ph)
         per = []
         for s in seeds:
             t, isl2 = build_tissue(rows, ph, s, **kw)
-            t = grow(t, gd, s, sigma=0.05 if small else 0.03)
-            m = model_tz(t, isl2, data[:, 0])
+            if refining:
+                t = grow(t, gd, s, sigma=rcfg["sigma"], p0=rcfg["p0"])
+                if not rcfg["baseline"]:
+                    t = refine(t, s, rcfg)
+            else:
+                t = grow(t, gd, s, sigma=0.05 if small else 0.03)
+            m = model_tz(t, isl2, data[:, 0], weighted=refining)
             c = t.connectivity
             fp = hashlib.sha256(np.concatenate([c.pre, c.post]).astype(np.int64).tobytes()).hexdigest()[:16]
             per.append(dict(compare(m, data, ph), tz=m.tolist(), n_synapses=int(len(c.pre)), synapse_hash=fp))
@@ -310,20 +361,24 @@ def main():
     ap.add_argument("--data", required=True, help="dataset directory (python -m neurogenesis data fetch ...) or zip")
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--competition", type=float, default=1.0)
+    ap.add_argument("--refine", choices=("none", "baseline", "activity"), default="none",
+                    help="activity: broad projection + wave refinement (REFINE); baseline: the broad projection only")
     ap.add_argument("--reverse-weight", type=float, default=None,
                     help="reverse signalling weight w (relative matching only): rank axons by EphA - w ephrin-A")
     ap.add_argument("--out", default="example_out")
     ap.add_argument("--small", action="store_true", help="small sheets for tests")
     ap.add_argument("--cpu", action="store_true", help="accepted for symmetry with the other examples")
     args = ap.parse_args()
-    res = run(args.data, range(args.seeds), args.competition, args.small, args.reverse_weight)
+    rcfg = {"none": None, "baseline": {"baseline": True}, "activity": {}}[args.refine]
+    res = run(args.data, range(args.seeds), args.competition, args.small, args.reverse_weight, rcfg)
     summ = summary(res)
     for ph, s in summ.items():
         print(ph, json.dumps(s))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "stats.json").write_text(json.dumps(dict(seeds=args.seeds, competition=args.competition, small=args.small,
-                                                    reverse_weight=args.reverse_weight,
+                                                    reverse_weight=args.reverse_weight, refine=args.refine,
+                                                    refine_settings=dict(REFINE) if rcfg is not None else None,
                                                     merge=MERGE, strip=STRIP, summary=summ, results=res), indent=1))
     plot(res, out / "tz.png")
     print("wrote", out / "stats.json", out / "tz.png")

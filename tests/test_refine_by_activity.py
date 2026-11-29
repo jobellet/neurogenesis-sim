@@ -346,3 +346,26 @@ def test_waves_and_twitches_settings_reach_the_stage_from_a_schedule():
     on = run_schedule(_line_project({"twitches": dict(tw, amplitude=3000)}), {}, 0).connectivity.weight
     off = run_schedule(_line_project({"twitches": dict(tw, amplitude=0, gain=0)}), {}, 0).connectivity.weight
     assert on[0] > 200 and off.tolist() == [200, 200]
+
+
+def test_wave_radius_limits_the_domain():
+    """waves.radius: cells beyond the radius from the source are not driven (a wave domain); without it, unchanged."""
+    xs = np.linspace(0.0, 10.0, 11)
+    def raster(radius):
+        t = Tissue.empty()
+        t.add_cells(len(xs), positions=np.c_[xs, np.zeros((len(xs), 2))])
+        t.refractory[:] = 50
+        t.connectivity = SparseConnectivity(pre=np.array([0], np.int32), post=np.array([1], np.int32),
+                                            weight=np.array([1], np.int32), delay=np.array([1], np.int32))
+        waves = dict(sources=[[0.0, 0.0, 0.0]], speed=1.0, interval=100, duration=1, amplitude=5000)
+        if radius is not None:
+            waves["radius"] = radius
+        st = Stage(name="r", operator="refine_by_activity",
+                   params=dict(ticks=Const(30), rule=Const("stdp"), record=Const(True), waves=Const(waves)))
+        return np.asarray(st.run(t, {}, {}, np.random.default_rng(0))._activity_spikes)
+    full, local = raster(None), raster(4.5)
+    assert full.sum(0).tolist() == [1] * len(xs)                      # every cell fires once as the front passes
+    assert local.sum(0).tolist() == [1] * 5 + [0] * 6                 # only cells within 4.5 of the source
+    assert np.array_equal(full[:, :5], local[:, :5])
+    with pytest.raises(ValueError, match="radius"):
+        raster(0.0)
