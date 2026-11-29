@@ -401,3 +401,46 @@ def test_two_maps_collapse_finds_where_two_clusters_merge():
                                         np.ones(len(pre), np.int32))
     cp, flags = two_maps_collapse(t, n_bins=20)
     assert 0.6 <= cp <= 0.65 and flags[:12] == [1.0] * 12 and flags[12:] == [0.0] * 8
+
+
+def test_elife_retina_ephrin_reader(tmp_path):
+    """The .xlsx reader (zipfile + XML, no spreadsheet library) and the eLife 59754 layout: WT N / C / T means per
+    gene (synthetic numbers); the measured shape is applied with the file's amplitude at the nasal sample."""
+    import zipfile
+    sys.path.insert(0, str(ROOT))
+    from examples.retinocollicular_knockin import load_elife_retina_ephrin, retina_ephrin_elife, load_gradients
+    strings = ["Efna2", "Efna3", "Efna5", "WT", "N", "C", "T"]
+    def c(ref, v):
+        return f'<c r="{ref}" t="s"><v>{strings.index(v)}</v></c>' if isinstance(v, str) else f'<c r="{ref}"><v>{v}</v></c>'
+    cols = "BCDEFGHIJ"
+    head = [c("B1", "Efna2"), c("E1", "Efna3"), c("H1", "Efna5")]
+    grp = [c("B2", "WT"), c("E2", "WT"), c("H2", "WT")]
+    pos = [c(f"{cols[i]}3", "NCT"[i % 3]) for i in range(9)]
+    vals = {"Efna2": (1, 0.8, 0.6), "Efna3": (1, 1, 1), "Efna5": (1, 0.5, 0.25)}
+    rows = []
+    for k in range(2):                                      # two animals, same numbers
+        cells = []
+        for gi, g in enumerate(("Efna2", "Efna3", "Efna5")):
+            for j in range(3):
+                if j == 0 and k == 1:
+                    continue                                # nasal left blank after the first row, as in the source
+                cells.append(c(f"{cols[3 * gi + j]}{4 + k}", vals[g][j]))
+        rows.append(f'<row r="{4 + k}">' + "".join(cells) + "</row>")
+    sheet = ('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+             f'<row r="1">{"".join(head)}</row><row r="2">{"".join(grp)}</row><row r="3">{"".join(pos)}</row>'
+             + "".join(rows) + "</sheetData></worksheet>")
+    sst = ('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+           + "".join(f"<si><t>{t}</t></si>" for t in strings) + "</sst>")
+    f = tmp_path / "elife-59754-fig1-data1-v1.xlsx"
+    with zipfile.ZipFile(f, "w") as z:
+        z.writestr("xl/worksheets/sheet1.xml", sheet)
+        z.writestr("xl/sharedStrings.xml", sst)
+    nct = load_elife_retina_ephrin(tmp_path)
+    assert nct == {"Efna2": (1.0, 0.8, 0.6), "Efna3": (1.0, 1.0, 1.0), "Efna5": (1.0, 0.5, 0.25)}
+    d = _fake_retinalmap(tmp_path / "rm", zipped=False) if (tmp_path / "rm").mkdir() is None else None
+    rows_ = [dict(r) for r in load_gradients(d)]
+    x = np.array([1 / 6, 0.5, 5 / 6])
+    out = retina_ephrin_elife(rows_ + [dict(Species="Mouse", Structure="Retina", Axis="NT", Molecule="ephrinA5",
+                                            Present=1.0, C0=0.0, C1=1.0, C2=0.0, C3=0.0, WT=1.0, Isl2homozygous=1.0,
+                                            Isl2heterozygous=1.0)], nct, x)
+    assert np.allclose(out, [1.0, 0.5, 0.25])               # only ephrin-A5 present in the toy file, amplitude 1

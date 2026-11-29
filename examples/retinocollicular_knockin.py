@@ -119,6 +119,80 @@ def load_gradients(path):
     return rows
 
 
+def _xlsx_rows(path, sheet=1):
+    """Cell values (str or float) of one worksheet of an .xlsx file, as a list of rows; read with zipfile and the XML
+    of the format (shared strings, cell references), so no spreadsheet library is needed."""
+    import re
+    import xml.etree.ElementTree as ET
+    ns = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    with zipfile.ZipFile(path) as z:
+        shared = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", ns):
+                shared.append("".join(t.text or "" for t in si.iter("{%s}t" % ns["m"])))
+        root = ET.fromstring(z.read(f"xl/worksheets/sheet{sheet}.xml"))
+    rows = []
+    for r in root.iter("{%s}row" % ns["m"]):
+        cells = {}
+        for c in r.findall("m:c", ns):
+            col = re.match(r"[A-Z]+", c.get("r")).group(0)
+            idx = 0
+            for ch in col:
+                idx = idx * 26 + ord(ch) - 64
+            v = c.find("m:v", ns)
+            if v is None:
+                continue
+            cells[idx - 1] = shared[int(v.text)] if c.get("t") == "s" else float(v.text)
+        rows.append([cells.get(i) for i in range(max(cells) + 1)] if cells else [])
+    return rows
+
+
+def load_elife_retina_ephrin(path):
+    """Retinal ephrin-A (Efna2, Efna3, Efna5) in WT RGCs by qPCR, nasal / central / temporal, as fold change from nasal,
+    mean over animals (eLife 2020;9:e59754, Figure 1 source data, sheet "Source data fig 1A"). Returns
+    {gene: (N, C, T)}. `path`: the .xlsx file or a directory holding it."""
+    path = Path(path).expanduser()
+    if path.is_dir():
+        path = sorted(path.glob("*59754-fig1-data1*.xlsx"))[0]
+    rows = _xlsx_rows(path, 1)
+    genes, groups, pos = rows[0], rows[1], rows[2]
+    data = [r for r in rows[3:] if r]
+    out = {}
+    gene = group = None
+    for i in range(1, len(pos)):
+        gene = genes[i] if i < len(genes) and genes[i] else gene
+        group = groups[i] if i < len(groups) and groups[i] else group
+        if group != "WT" or gene not in ("Efna2", "Efna3", "Efna5"):
+            continue
+        vals = [r[i] for r in data if i < len(r) and isinstance(r[i], float)]
+        if pos[i] == "N":                                          # nasal is the reference: fold 1 in every animal
+            vals = vals or [1.0]
+        out.setdefault(gene, {})[pos[i]] = float(np.mean(vals))
+    return {g: (v["N"], v["C"], v["T"]) for g, v in out.items()}
+
+
+# Positions of the nasal, central and temporal samples on the nasal-temporal axis: equal thirds of the retina is an
+# assumption (the source data give no positions).
+ELIFE_NCT_X = (1.0 / 6.0, 0.5, 5.0 / 6.0)
+
+
+def retina_ephrin_elife(rows, nct, x):
+    """Retinal ephrin-A (A2 + A3 + A5) with the measured qPCR shape of each gene (log-linear through the N, C and T
+    means, extended at the ends with the nearest slope) and the amplitude of the Hjorth et al. file at the nasal sample
+    (qPCR fold changes give no levels between genes). x: nasal (0) -> temporal (1)."""
+    total = np.zeros_like(x, dtype=float)
+    xs = np.asarray(ELIFE_NCT_X)
+    for gene, mol in (("Efna2", "ephrinA2"), ("Efna3", "ephrinA3"), ("Efna5", "ephrinA5")):
+        amp = profile([r for r in rows if r["Molecule"] == mol], "Retina", "NT", "ephrin", "WT", xs[:1])[0][0]
+        ly = np.log(np.maximum(np.asarray(nct[gene], float), 1e-6))
+        sl = np.diff(ly) / np.diff(xs)
+        lv = np.interp(x, xs, ly)
+        lv = np.where(x < xs[0], ly[0] + sl[0] * (x - xs[0]), lv)
+        lv = np.where(x > xs[-1], ly[-1] + sl[-1] * (x - xs[-1]), lv)
+        total += amp * np.exp(lv)
+    return total
+
+
 def load_tz(path, phenotype):
     """Measured TZs: array (n, 4) of injection x and TZ positions (Isl2+, Isl2-, merged; NaN where absent), in [0, 1].
     WT has one TZ per injection (stored as the Isl2- column)."""
@@ -155,10 +229,11 @@ def profile(rows, structure, axis, prefix, phenotype, x, rng=None):
 
 # --- model -------------------------------------------------------------------------------------------------------------
 
-def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False, sc_outline=None):
+def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False, sc_outline=None, retina_ephrin=None):
     """Retina (region 0, n_ret^2 cells, z = 0) and colliculus (region 1, n_sc^2 cells, z = 10), jittered grids in
     [0, 1]^2; expression columns NAMES. Retina x = nasal (0) -> temporal (1), colliculus x = anterior -> posterior.
     `retina_disk`: keep only retinal cells within 0.5 of the centre (the flattened retina of Hjorth et al. 2015).
+    `retina_ephrin`: a function of retinal x giving the axon ephrin-A level (default: the file's profiles).
     `sc_outline`: a function inside(ap, ml) (load_sc_outline); about n_sc^2 collicular cells are then placed inside it
     and normalised as in the reference (shifted to 0, divided by the larger extent). Collicular cells also express the
     measured collicular EphA (column EphA, for reverse signalling)."""
@@ -186,7 +261,8 @@ def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60, retina_disk=False, sc
     t.expression[:nr, 0] = endo
     t.expression[:nr, 1] = ki
     t.expression[:nr, 2] = profile(rows, "Retina", "DV", "EphB", phenotype, ret[:, 1])[0]
-    t.expression[:nr, 3] = profile(rows, "Retina", "NT", "ephrin", "WT", ret[:, 0])[0]   # axon ephrin-A (reverse)
+    t.expression[:nr, 3] = (profile(rows, "Retina", "NT", "ephrin", "WT", ret[:, 0])[0] if retina_ephrin is None
+                            else retina_ephrin(ret[:, 0]))                   # axon ephrin-A (reverse signalling)
     t.expression[nr:, 3] = profile(rows, "SC", "AP", "ephrin", phenotype, sc[:, 0])[0]
     t.expression[nr:, 0] = profile(rows, "SC", "AP", "EphA", phenotype, sc[:, 0])[0]    # collicular EphA (reverse)
     t.expression[nr:, 4] = profile(rows, "SC", "ML", "ephrin", phenotype, sc[:, 1])[0]
@@ -332,7 +408,7 @@ def refine(tissue, seed, cfg=None, waves_only_region=0):
 # a 0.03, 10000 proposal steps per collicular cell, about 2000 RGCs (disc) and 2025 collicular cells.
 ENERGY = dict(alpha=90.0, beta=135.0, epha_norm=3.54, gamma=0.05 / 8, b=0.11, a=0.03, steps_per_target=10000,
               max_connections=100, n_ret=50, n_sc=45, reverse=0.0, sc_outline=False, ki_scale=1.0, epha_steep=1.0,
-              ephrin_steep=1.0, ki_dose_span=None, isl2_fraction=None)
+              ephrin_steep=1.0, ki_dose_span=None, isl2_fraction=None, elife=None)
 
 
 def wire(tissue, seed, cfg=None):
@@ -437,7 +513,12 @@ def _energy_one(args):
     rows = scaled_rows(load_gradients(data_path), c)
     data = load_tz(data_path, ph)
     outline = load_sc_outline(data_path) if c["sc_outline"] else None
-    t, isl2 = build_tissue(rows, ph, s, n_ret=c["n_ret"], n_sc=c["n_sc"], retina_disk=True, sc_outline=outline)
+    reph = None
+    if c["elife"]:                     # measured retinal ephrin-A shapes (eLife 2020;9:e59754), path to the data
+        nct = load_elife_retina_ephrin(c["elife"])
+        reph = lambda x: retina_ephrin_elife(rows, nct, x)            # noqa: E731
+    t, isl2 = build_tissue(rows, ph, s, n_ret=c["n_ret"], n_sc=c["n_sc"], retina_disk=True, sc_outline=outline,
+                           retina_ephrin=reph)
     t = wire(t, s, cfg)
     m = model_tz(t, isl2, data[:, 0], weighted=True)
     cn = t.connectivity
@@ -554,6 +635,8 @@ def main():
     ap.add_argument("--steps-per-target", type=int, default=None, help="energy model: override the step count")
     ap.add_argument("--jobs", type=int, default=1, help="energy model: parallel processes")
     ap.add_argument("--sc-outline", action="store_true", help="energy model: the adult collicular outline")
+    ap.add_argument("--elife", default=None,
+                    help="energy model: measured retinal ephrin-A shapes from this eLife 59754 source-data file or dir")
     ap.add_argument("--reverse-strength", type=float, default=None, help="energy model: reverse signalling alpha")
     ap.add_argument("--phenotypes", default=",".join(PHENOTYPES), help="comma-separated phenotypes to run")
     ap.add_argument("--seed-start", type=int, default=0, help="first seed")
@@ -573,6 +656,8 @@ def main():
         ecfg = {} if args.steps_per_target is None else {"steps_per_target": args.steps_per_target}
         if args.sc_outline:
             ecfg["sc_outline"] = True
+        if args.elife:
+            ecfg["elife"] = str(Path(args.elife).expanduser().resolve())
         if args.reverse_strength is not None:
             ecfg["reverse"] = args.reverse_strength
         for kv in args.scale:
