@@ -1,0 +1,323 @@
+"""Retina -> superior colliculus map with measured Eph / ephrin gradients, wild type and Isl2-EphA3 knock-ins.
+
+Compares the `ligand_matching` target rule with the mouse data curated by Hjorth et al. (2015, Dev Neurobiol 75:641-66;
+code and data: RetinalMap, ModelDB 183251, GPL-2.0, not copied into this repository):
+  - gradients: retinal EphA (EphA4 + EphA5 + EphA6, Reber et al. 2004, Nature) along the nasal-temporal axis and
+    collicular ephrin-A (A2 + A3 + A5; Frisen et al. 1998, Neuron; Rashid et al. 2005, Neuron) along the
+    anterior-posterior axis, each C0 + C1 exp(-C2 |x - C3|), clipped at 0; the Isl2-EphA3 knock-in adds EphA3 (1.86
+    homozygous, 0.93 heterozygous) to a random 40% of the RGCs (Brown et al. 2000, Cell). The dorsal-ventral /
+    medial-lateral EphB / ephrin-B profiles are the framework's placeholders.
+  - termination zones (TZ) after focal retinal injections in WT, Isl2-EphA3 ki/ki and ki/+ (Brown et al. 2000;
+    Reber et al. 2004): injection position (% nasal -> temporal) against TZ position (% anterior -> posterior), one TZ
+    per Isl2+ / Isl2- population, or one merged TZ in temporal ki/+ retina (the collapse point).
+
+Model: a 2D retinal sheet and a 2D collicular sheet; each RGC's receptor level is the sum of its EphA genes; the
+colliculus expresses ephrin-A as a gene, read by the rule (binned, made monotone); `grow_axons` forms synapses around
+each axon's target (sparse cell-list path). A model TZ is the mean collicular position of the synapses of the RGCs in a
+strip around the injection position (|x - x_inj| < 0.02, |y - 1/2| < 1/4), per population. Two TZs closer than
+`MERGE` (0.10 of the colliculus) count as one. Results describe this simulation.
+
+    python -m neurogenesis data fetch examples/datasets/hjorth2015-retinalmap.json --yes
+    python examples/retinocollicular_knockin.py --data ~/.cache/neurogenesis/data/hjorth2015-retinalmap \\
+        [--seeds 10] [--competition 1.0] [--out example_out] [--small]
+"""
+import argparse
+import io
+import json
+import sys
+import warnings
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import numpy as np  # noqa: E402
+
+PHENOTYPES = ("WT", "Isl2homozygous", "Isl2heterozygous")
+TZ_FILES = {"WT": "wt.csv", "Isl2homozygous": "ki.ki.csv", "Isl2heterozygous": "ki.+.csv"}
+MERGE = 0.10                     # TZs closer than this (fraction of the colliculus) count as one
+STRIP = (0.02, 0.25)             # injection strip half-widths along x (nasal-temporal) and y
+NAMES = ["EphA", "EphA3", "EphB", "ephrinA", "ephrinB"]
+
+
+# --- data --------------------------------------------------------------------------------------------------------------
+
+def _read_text(path, member):
+    """Text of `member` (a path suffix inside RetinalMap-master/) from the dataset directory: the ModelDB archive (which
+    holds RetinalMap-master.zip), or an unpacked RetinalMap directory. Old Mac line endings become newlines."""
+    path = Path(path).expanduser()
+    if path.is_dir():
+        hits = sorted(path.rglob(member.split("/")[-1]))
+        hits = [h for h in hits if str(h).replace("\\", "/").endswith(member)]
+        if hits:
+            return hits[0].read_text(errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        zips = sorted(path.glob("*.zip"))
+        if not zips:
+            raise FileNotFoundError(f"{member} not found under {path}")
+        path = zips[0]
+    with zipfile.ZipFile(path) as z:
+        names = z.namelist()
+        inner = [n for n in names if n.endswith("RetinalMap-master.zip")]
+        if inner:
+            return _read_text_zip(zipfile.ZipFile(io.BytesIO(z.read(inner[0]))), member)
+        return _read_text_zip(z, member)
+
+
+def _read_text_zip(z, member):
+    hit = [n for n in z.namelist() if n.endswith(member)]
+    if not hit:
+        raise FileNotFoundError(member)
+    return z.read(hit[0]).decode("utf-8", "replace").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def load_gradients(path):
+    """Rows of gradients/Eph-ephrins-both-axis-JH.csv as dicts (C0-C3 and phenotype weights as floats)."""
+    lines = [ln for ln in _read_text(path, "gradients/Eph-ephrins-both-axis-JH.csv").split("\n") if ln.strip()]
+    head = [h.strip().strip('"') for h in lines[0].split(",")]
+    rows = []
+    for ln in lines[1:]:
+        cells = ln.split(",")
+        r = dict(zip(head, (c.strip().strip('"') for c in cells)))
+        for k in ("Present", "C0", "C1", "C2", "C3") + PHENOTYPES:
+            r[k] = float(r[k]) if r.get(k, "") not in ("", None) else 0.0
+        rows.append(r)
+    return rows
+
+
+def load_tz(path, phenotype):
+    """Measured TZs: array (n, 4) of injection x and TZ positions (Isl2+, Isl2-, merged; NaN where absent), in [0, 1].
+    WT has one TZ per injection (stored as the Isl2- column)."""
+    txt = _read_text(path, "LemkeIsl2Injections/" + TZ_FILES[phenotype])
+    rows = [[float(v) if v.strip().lower() != "nan" else np.nan for v in ln.split(",")]
+            for ln in txt.split("\n") if ln.strip()]
+    out = np.full((len(rows), 4), np.nan)
+    for i, r in enumerate(rows):
+        if phenotype == "WT":
+            out[i, [0, 2]] = r[:2]
+        else:
+            out[i, :len(r)] = r[:4]
+    return out / 100.0
+
+
+def profile(rows, structure, axis, prefix, phenotype, x, rng=None):
+    """Summed level of the molecules starting with `prefix` (e.g. "EphA") in `structure` along `axis` at positions x,
+    for `phenotype`. A weight below 1 (the knock-in's 40%) keeps the molecule in that random fraction of the cells,
+    drawn from `rng`, as in the framework; returns (level, mask of the partial molecules)."""
+    level, partial = np.zeros_like(x), np.zeros(len(x), bool)
+    for r in rows:
+        if r["Structure"] != structure or r["Axis"] != axis or not r["Molecule"].startswith(prefix):
+            continue
+        w = r[phenotype] * r["Present"]
+        if w <= 0:
+            continue
+        v = np.maximum(0.0, r["C0"] + r["C1"] * np.exp(-r["C2"] * np.abs(x - r["C3"])))
+        if w < 1:
+            m = rng.random(len(x)) < w
+            v, partial = v * m, partial | m
+        level = level + v
+    return level, partial
+
+
+# --- model -------------------------------------------------------------------------------------------------------------
+
+def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60):
+    """Retina (region 0, n_ret^2 cells, z = 0) and colliculus (region 1, n_sc^2 cells, z = 10), jittered grids in
+    [0, 1]^2; expression columns NAMES. Retina x = nasal (0) -> temporal (1), colliculus x = anterior -> posterior."""
+    from neurogenesis.tissue import Tissue
+    rng = np.random.default_rng([seed, 2015])
+    def sheet(n):
+        g = (np.arange(n) + 0.5) / n
+        xy = np.stack(np.meshgrid(g, g, indexing="ij"), -1).reshape(-1, 2)
+        return np.clip(xy + (rng.random(xy.shape) - 0.5) / n, 0.0, 1.0)
+    ret, sc = sheet(n_ret), sheet(n_sc)
+    nr, ns = len(ret), len(sc)
+    t = Tissue.empty()
+    t.add_cells(nr + ns, positions=np.concatenate([np.c_[ret, np.zeros(nr)], np.c_[sc, np.full(ns, 10.0)]]),
+                K=len(NAMES), region=np.repeat([0, 1], [nr, ns]))
+    endo, _ = profile([r for r in rows if r["Molecule"] != "EphA3-Isl2"], "Retina", "NT", "EphA", phenotype, ret[:, 0])
+    ki, isl2 = profile([r for r in rows if r["Molecule"] == "EphA3-Isl2"], "Retina", "NT", "EphA", phenotype,
+                       ret[:, 0], rng)
+    t.expression[:nr, 0] = endo
+    t.expression[:nr, 1] = ki
+    t.expression[:nr, 2] = profile(rows, "Retina", "DV", "EphB", phenotype, ret[:, 1])[0]
+    t.expression[nr:, 3] = profile(rows, "SC", "AP", "ephrin", phenotype, sc[:, 0])[0]
+    t.expression[nr:, 4] = profile(rows, "SC", "ML", "ephrin", phenotype, sc[:, 1])[0]
+    t.expression_names = list(NAMES)
+    return t, isl2
+
+
+def guidance(competition=1.0, set_point=None):
+    """`ligand_matching` entries: EphA (+ EphA3) repelled by collicular ephrin-A on x, EphB attracted to ephrin-B on y.
+    `set_point` (x, y) is needed when competition < 1."""
+    sp = set_point or (None, None)
+    def e(**kw):
+        if competition < 1:
+            kw["set_point"] = float(sp[kw["axis"]])
+        return kw
+    return [e(receptor=["EphA", "EphA3"], ligand="ephrinA", axis=0, sign="repel", competition=competition),
+            e(receptor="EphB", ligand="ephrinB", axis=1, sign="attract", competition=competition)]
+
+
+def default_set_point(rows):
+    """Absolute rule's set points: the WT mid-retina receptor level balanced against the mid-colliculus ligand level
+    (x: R L = s0, y: L = s0 R)."""
+    mid = np.array([0.5])
+    r_x = profile([r for r in rows if r["Molecule"] != "EphA3-Isl2"], "Retina", "NT", "EphA", "WT", mid)[0][0]
+    l_x = profile(rows, "SC", "AP", "ephrin", "WT", mid)[0][0]
+    r_y = profile(rows, "Retina", "DV", "EphB", "WT", mid)[0][0]
+    l_y = profile(rows, "SC", "ML", "ephrin", "WT", mid)[0][0]
+    return float(r_x * l_x), float(l_y / max(r_y, 1e-12))
+
+
+def grow(tissue, gd_entries, seed, sigma=0.03, p0=0.5):
+    """Retina -> colliculus synapses by the grow_axons stage with the ligand_matching target rule."""
+    from neurogenesis.params import Const
+    from neurogenesis.stages.base import Stage
+    params = dict(projections=["0->1"], rules_target=["ligand_matching"], w_clip=2047,
+                  bounds_min={"0": [0, 0, -0.5], "1": [0, 0, 9.5]}, bounds_size={"0": [1, 1, 1], "1": [1, 1, 1]},
+                  guidance={"0->1": dict(B=np.zeros((3, 3)).tolist(), sigma=sigma, p0=p0, w=300.0,
+                                         ligand_matching=gd_entries)})
+    return Stage(name="grow_axons", operator="grow_axons", params={k: Const(v) for k, v in params.items()}).run(
+        tissue, {}, {}, np.random.default_rng([seed, 1]))
+
+
+def model_tz(tissue, isl2, injections):
+    """Model TZs (Isl2+, Isl2-) at each injection x: mean collicular x of the synapses of the RGCs in the strip."""
+    nr = int((tissue.region == 0).sum())
+    c = tissue.connectivity
+    pos = tissue.positions
+    cnt = np.bincount(c.pre, minlength=nr).astype(float)[:nr]
+    cx = np.bincount(c.pre, pos[c.post, 0], nr)[:nr] / np.maximum(cnt, 1)
+    rx, ry = pos[:nr, 0], pos[:nr, 1]
+    out = np.full((len(injections), 2), np.nan)
+    for i, xi in enumerate(injections):
+        strip = (np.abs(rx - xi) < STRIP[0]) & (np.abs(ry - 0.5) < STRIP[1]) & (cnt > 0)
+        for j, m in enumerate((isl2, ~isl2)):
+            sel = strip & m
+            if sel.any():
+                out[i, j] = float(np.average(cx[sel], weights=cnt[sel]))
+    return out
+
+
+def compare(model, data, phenotype):
+    """Error of the model TZs against the measured ones, and the collapse point.
+
+    rmse: over every measured TZ (WT: the one TZ against the Isl2- model TZ; knock-ins: Isl2+ and Isl2- where the data
+    has two TZs, the mean of the model pair where it has one merged TZ). merged: per injection, whether the model's two
+    TZs are closer than MERGE. collapse: the first injection x from which every model (data) pair is merged; NaN if
+    never."""
+    err, merged = [], np.zeros(len(data), bool)
+    for i, (d, m) in enumerate(zip(data, model)):
+        if phenotype == "WT":
+            if np.isfinite(d[2]) and np.isfinite(m[1]):
+                err.append(m[1] - d[2])
+            continue
+        merged[i] = np.isfinite(m).all() and abs(m[0] - m[1]) < MERGE
+        if np.isfinite(d[3]):                                  # one merged TZ measured
+            if np.isfinite(m).all():
+                err.append(m.mean() - d[3])
+        else:
+            for j in (0, 1):
+                if np.isfinite(d[j + 1]) and np.isfinite(m[j]):
+                    err.append(m[j] - d[j + 1])
+    def first_all(flags, xs):
+        for k in range(len(flags)):
+            if flags[k:].all():
+                return float(xs[k])
+        return float("nan")
+    out = dict(rmse=float(np.sqrt(np.mean(np.square(err)))) if err else float("nan"), n_tz=len(err))
+    if phenotype != "WT":
+        out.update(collapse_model=first_all(merged, data[:, 0]),
+                   collapse_data=first_all(np.isfinite(data[:, 3]), data[:, 0]),
+                   merged=merged.tolist())
+    return out
+
+
+def run(data_path, seeds, competition=1.0, small=False):
+    rows = load_gradients(data_path)
+    sp = default_set_point(rows) if competition < 1 else None
+    gd = guidance(competition, sp)
+    kw = dict(n_ret=24, n_sc=36) if small else {}
+    res = {}
+    for ph in PHENOTYPES:
+        data = load_tz(data_path, ph)
+        per = []
+        for s in seeds:
+            t, isl2 = build_tissue(rows, ph, s, **kw)
+            t = grow(t, gd, s, sigma=0.05 if small else 0.03)
+            m = model_tz(t, isl2, data[:, 0])
+            per.append(dict(compare(m, data, ph), tz=m.tolist(), n_synapses=int(len(t.connectivity.pre))))
+        res[ph] = dict(data=data.tolist(), per_seed=per)
+    return res
+
+
+def summary(res):
+    out = {}
+    for ph, r in res.items():
+        per = r["per_seed"]
+        s = {"rmse": [float(np.mean([p["rmse"] for p in per])), float(np.std([p["rmse"] for p in per], ddof=1))
+                      if len(per) > 1 else 0.0]}
+        if ph != "WT":
+            cm = np.array([p["collapse_model"] for p in per])
+            s["collapse_model"] = [float(np.nanmean(cm)) if np.isfinite(cm).any() else float("nan"),
+                                   int(np.isfinite(cm).sum())]
+            s["collapse_data"] = per[0]["collapse_data"]
+        out[ph] = s
+    return out
+
+
+def plot(res, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.6), sharey=True)
+    for ax, ph in zip(axes, PHENOTYPES):
+        d = np.asarray(res[ph]["data"])
+        tz = np.asarray([p["tz"] for p in res[ph]["per_seed"]])            # seeds x injections x 2
+        with warnings.catch_warnings():                                       # WT has no Isl2+ cells: NaN column
+            warnings.simplefilter("ignore", RuntimeWarning)
+            mean = np.nanmean(tz, 0)
+        x = d[:, 0]
+        if ph == "WT":
+            ax.plot(x, mean[:, 1], "-", color="#1f6fb4", label="model")
+            ax.plot(x, d[:, 2], "o", color="#222222", label="data")
+        else:
+            ax.plot(x, mean[:, 0], "-", color="#d1495b", label="model Isl2+")
+            ax.plot(x, mean[:, 1], "-", color="#1f6fb4", label="model Isl2-")
+            ax.plot(x, d[:, 1], "o", mfc="none", color="#d1495b", label="data Isl2+")
+            ax.plot(x, d[:, 2], "o", mfc="none", color="#1f6fb4", label="data Isl2-")
+            ax.plot(x, d[:, 3], "s", color="#222222", label="data merged")
+        ax.set_title({"WT": "wild type", "Isl2homozygous": "Isl2-EphA3 ki/ki",
+                      "Isl2heterozygous": "Isl2-EphA3 ki/+"}[ph], fontsize=10)
+        ax.set_xlabel("injection, nasal → temporal")
+        ax.set_xlim(0, 1), ax.set_ylim(0, 1)
+        ax.legend(fontsize=7, frameon=False)
+    axes[0].set_ylabel("TZ, anterior → posterior")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--data", required=True, help="dataset directory (python -m neurogenesis data fetch ...) or zip")
+    ap.add_argument("--seeds", type=int, default=10)
+    ap.add_argument("--competition", type=float, default=1.0)
+    ap.add_argument("--out", default="example_out")
+    ap.add_argument("--small", action="store_true", help="small sheets for tests")
+    ap.add_argument("--cpu", action="store_true", help="accepted for symmetry with the other examples")
+    args = ap.parse_args()
+    res = run(args.data, range(args.seeds), args.competition, args.small)
+    summ = summary(res)
+    for ph, s in summ.items():
+        print(ph, json.dumps(s))
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "stats.json").write_text(json.dumps(dict(seeds=args.seeds, competition=args.competition, small=args.small,
+                                                    merge=MERGE, strip=STRIP, summary=summ, results=res), indent=1))
+    plot(res, out / "tz.png")
+    print("wrote", out / "stats.json", out / "tz.png")
+
+
+if __name__ == "__main__":
+    main()

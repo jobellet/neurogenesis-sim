@@ -1,4 +1,5 @@
 """The examples run and do what they claim."""
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -291,3 +292,75 @@ def test_allen_annotation_unpack_and_manifest(tmp_path):
     assert not (tmp_path / "outside.txt").exists()
     v, origin, spacing = read_volume(tmp_path / "out" / "annotation.mhd")
     assert v.size == 24 and set(np.unique(v)) == set(range(24)) and np.allclose(spacing, [16, 16, 20])
+
+
+# Synthetic stand-in for the RetinalMap files (same layout, old Mac line endings, made-up numbers): the real data are
+# GPL-2.0 and fetched with a manifest (examples/datasets/hjorth2015-retinalmap.json), so tests never need them.
+_GRAD_HEAD = ("Species,Structure,Axis,Stage,Method,Molecule,Present,C0,C1,C2,C3,Status,WT,Isl2homozygous,"
+              "Isl2heterozygous,ephrinA2mm,ephrinA5mm,ephrinA2mmA5mm,TKO,Beta2KO,Math5,Source,Notes,Age,plotColour")
+_GRAD_ROWS = [
+    "Mouse,Retina,NT,P1,mRNA,EphA4,1,1.0,0,0,1,Made,1,1,1,1,1,1,1,1,1,toy,,,[0 0 0]",
+    "Mouse,Retina,NT,P1,mRNA,EphA5,1,0,2.0,2.5,1,Made,1,1,1,1,1,1,1,1,1,toy,,,[0 0 0]",
+    "Mouse,Retina,NT,P1,mRNA,EphA3-Isl2,1,2.0,0,0,1,Made,0,0.4,0,0,0,0,0,0,0,toy,,,[0 0 0]",
+    "Mouse,Retina,NT,P1,mRNA,EphA3-Isl2,1,1.0,0,0,1,Made,0,0,0.4,0,0,0,0,0,0,toy,,,[0 0 0]",
+    "Mouse,SC,AP,P1,In-situ,ephrinA5,1,0,1.0,2.0,1,Made,1,1,1,1,0,0,0,1,1,toy,,,[0 0 0]",
+    "N/A,Retina,DV,,,EphB,1,0,1,1,1,,1,1,1,1,1,1,1,1,1,,,,[0 0 0]",
+    "N/A,SC,ML,,,ephrinB,1,0,1,1,0,,1,1,1,1,1,1,1,1,1,,,,[0 0 0]",
+]
+_TZ = {"wt.csv": "10,90\r50,50\r90,10", "ki.ki.csv": "10,45,90\r50,30,65\r90,5,40",
+       "ki.+.csv": "10,75,92,NaN\r50,35,55,NaN\r90,NaN,NaN,8"}
+
+
+def _fake_retinalmap(root, zipped):
+    import zipfile
+    files = {"RetinalMap-master/gradients/Eph-ephrins-both-axis-JH.csv": "\r".join([_GRAD_HEAD] + _GRAD_ROWS)}
+    files.update({f"RetinalMap-master/LemkeIsl2Injections/{k}": v for k, v in _TZ.items()})
+    if not zipped:
+        for name, txt in files.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(txt)
+        return root
+    inner = root / "RetinalMap-master.zip"
+    with zipfile.ZipFile(inner, "w") as z:
+        for name, txt in files.items():
+            z.writestr(name, txt)
+    d = root / "ds"
+    d.mkdir()
+    with zipfile.ZipFile(d / "modeldb-183251.zip", "w") as z:       # ModelDB layout: the repository zip inside
+        z.write(inner, "weblink/RetinalMap-master.zip")
+    return d
+
+
+def test_retinocollicular_knockin_loads_and_compares(tmp_path):
+    """The knock-in example reads the RetinalMap layout (nested zip or unpacked, Mac line endings), builds the
+    measured-gradient sheets, grows the map with ligand_matching, and compares termination zones: WT is ordered
+    (nasal -> posterior), the knock-in's Isl2+ zones are anterior to its Isl2- zones, both inputs give the same result."""
+    sys.path.insert(0, str(ROOT))
+    from examples.retinocollicular_knockin import load_gradients, load_tz, run, summary
+    zipped = _fake_retinalmap(tmp_path, zipped=True)
+    (tmp_path / "plain").mkdir()
+    plain = _fake_retinalmap(tmp_path / "plain", zipped=False)
+    assert len(load_gradients(zipped)) == len(_GRAD_ROWS)
+    het = load_tz(zipped, "Isl2heterozygous")
+    assert het.shape == (3, 4) and np.isnan(het[2, 1]) and np.isclose(het[2, 3], 0.08)
+    a = run(zipped, range(2), small=True)
+    b = run(plain, range(2), small=True)
+    assert json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+    wt = np.asarray(a["WT"]["per_seed"][0]["tz"])[:, 1]
+    assert wt[0] > 0.7 and wt[-1] < 0.3
+    ki = np.asarray([p["tz"] for p in a["Isl2homozygous"]["per_seed"]])
+    assert np.all(ki[:, :, 0] < ki[:, :, 1])
+    s = summary(a)
+    assert s["WT"]["rmse"][0] < 0.15 and np.isfinite(s["Isl2heterozygous"]["rmse"][0])
+    assert np.isnan(s["Isl2homozygous"]["collapse_data"]) and np.isclose(s["Isl2heterozygous"]["collapse_data"], 0.9)
+
+
+def test_retinocollicular_knockin_cli(tmp_path):
+    d = _fake_retinalmap(tmp_path, zipped=True)
+    r = subprocess.run([sys.executable, str(ROOT / "examples" / "retinocollicular_knockin.py"), "--data", str(d),
+                        "--small", "--seeds", "2", "--competition", "0.5", "--out", str(tmp_path / "out")],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    stats = json.loads((tmp_path / "out" / "stats.json").read_text())
+    assert stats["competition"] == 0.5 and set(stats["summary"]) == {"WT", "Isl2homozygous", "Isl2heterozygous"}
+    assert (tmp_path / "out" / "tz.png").stat().st_size > 1000

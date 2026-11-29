@@ -242,7 +242,7 @@ What this shows, in this simulation:
   collapse with a steep exponential EphA gradient (`tests/test_ligand_matching.py`); here EphA is the lower tail of a
   sigmoid, whose slope rises only about e ≈ 2.7 times across the retina, and the broad projection (σ 0.3) and
   refinement blur the targets. Reproducing the collapse point needs a measured EphA profile (Reber et al. 2004), which
-  is the next step (Study A in the roadmap discussion), not a tuned one.
+  is the next step, not a tuned one: {doc}`retinocollicular-knockin` does this with the measured mouse gradients.
 
 Per-seed values: `retinothalamic-results-ligand-c1.json` and `retinothalamic-results-ligand-c0.json` next to this page.
 

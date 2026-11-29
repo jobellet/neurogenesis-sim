@@ -10,6 +10,12 @@
   EphB against relay ephrin gradients), with two knock-in conditions, EphA3ki and EphA3het, and knock-in metrics
   (`r_x` per population, nasal / temporal offsets). The knock-in duplicates the map; no collapse with the model's
   shallow EphA gradient (`docs/use-cases/retinothalamic.md`). The `B` and `expression` projects are unchanged.
+- `examples/retinocollicular_knockin.py` and the dataset manifest `examples/datasets/hjorth2015-retinalmap.json`
+  (RetinalMap, Hjorth et al. 2015, ModelDB 183251, GPL-2.0, fetched, not copied): measured mouse Eph / ephrin
+  gradients, `ligand_matching` through `grow_axons`, termination zones compared with the WT, Isl2-EphA3 ki/ki and ki/+
+  data. With competition, WT RMSE 0.027 and a duplicated ki/ki map; the two maps are too far apart and the ki/+
+  collapse point comes too late (0.96 against 0.76) at every competition value
+  (`docs/use-cases/retinocollicular-knockin.md`).
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells

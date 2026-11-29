@@ -8,6 +8,7 @@
 | {doc}`connectome-constrained` | supervised import + semi-supervised fitting to connectome statistics | runs today (`examples/optic_lobe_column.py`) |
 | {doc}`developmental-hypotheses` | knockouts, timing changes, activity manipulations | runs today (`knockout`, stage schedules, `pharmacology`) |
 | {doc}`retinothalamic` | genes + activity, four conditions with pre-registered hypotheses | runs today (`examples/retinothalamic.py`) |
+| {doc}`retinocollicular-knockin` | measured gradients, knock-in phenotypes compared with mouse data (Hjorth et al. 2015) | runs today (`examples/retinocollicular_knockin.py`, data by manifest) |
 | {doc}`teaching` | interactive exploration in the browser playground and 3D viewer | available |
 
 ```{toctree}
@@ -19,5 +20,6 @@ layered-sheet
 connectome-constrained
 developmental-hypotheses
 retinothalamic
+retinocollicular-knockin
 teaching
 ```

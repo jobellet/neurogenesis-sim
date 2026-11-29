@@ -30,6 +30,12 @@ The Windows / Linux app (Avalonia, CommunityToolkit.Mvvm, Silk.NET; MIT) lists i
 The viewer loads the Inter and JetBrains Mono fonts from Google Fonts (SIL Open Font License 1.1); opening it sends a
 request to Google's servers.
 
+## Data fetched by examples (never copied into the repository)
+| Dataset | Licence | Use |
+|---|---|---|
+| Allen Developing Mouse Brain Reference Atlas, P4 (`examples/datasets/allen-devmouse-p4.json`) | Allen Institute terms of use | relay shape in `examples/retinothalamic.py` |
+| RetinalMap, Hjorth et al. 2015, ModelDB 183251 (`examples/datasets/hjorth2015-retinalmap.json`) | GPL-2.0 | measured gradients and knock-in phenotypes read by `examples/retinocollicular_knockin.py` |
+
 ## Methods implemented from the literature
 | Mechanism | Source |
 |---|---|
