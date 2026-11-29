@@ -19,9 +19,10 @@ strip around the injection position (|x - x_inj| < 0.02, |y - 1/2| < 1/4), per p
 
     python -m neurogenesis data fetch examples/datasets/hjorth2015-retinalmap.json --yes
     python examples/retinocollicular_knockin.py --data ~/.cache/neurogenesis/data/hjorth2015-retinalmap \\
-        [--seeds 10] [--competition 1.0] [--out example_out] [--small]
+        [--seeds 10] [--competition 1.0] [--reverse-weight w] [--out example_out] [--small]
 """
 import argparse
+import hashlib
 import io
 import json
 import sys
@@ -140,22 +141,26 @@ def build_tissue(rows, phenotype, seed, n_ret=40, n_sc=60):
     t.expression[:nr, 0] = endo
     t.expression[:nr, 1] = ki
     t.expression[:nr, 2] = profile(rows, "Retina", "DV", "EphB", phenotype, ret[:, 1])[0]
+    t.expression[:nr, 3] = profile(rows, "Retina", "NT", "ephrin", "WT", ret[:, 0])[0]   # axon ephrin-A (reverse)
     t.expression[nr:, 3] = profile(rows, "SC", "AP", "ephrin", phenotype, sc[:, 0])[0]
     t.expression[nr:, 4] = profile(rows, "SC", "ML", "ephrin", phenotype, sc[:, 1])[0]
     t.expression_names = list(NAMES)
     return t, isl2
 
 
-def guidance(competition=1.0, set_point=None):
+def guidance(competition=1.0, set_point=None, reverse_weight=None):
     """`ligand_matching` entries: EphA (+ EphA3) repelled by collicular ephrin-A on x, EphB attracted to ephrin-B on y.
-    `set_point` (x, y) is needed when competition < 1."""
+    `set_point` (x, y) is needed when competition < 1. `reverse_weight` w adds reverse signalling on x: axons ranked by
+    EphA + EphA3 - w * retinal ephrin-A (docs/hypotheses/2026-11-29-retinocollicular-reverse.md)."""
     sp = set_point or (None, None)
     def e(**kw):
         if competition < 1:
             kw["set_point"] = float(sp[kw["axis"]])
         return kw
-    return [e(receptor=["EphA", "EphA3"], ligand="ephrinA", axis=0, sign="repel", competition=competition),
-            e(receptor="EphB", ligand="ephrinB", axis=1, sign="attract", competition=competition)]
+    x = e(receptor=["EphA", "EphA3"], ligand="ephrinA", axis=0, sign="repel", competition=competition)
+    if reverse_weight is not None:
+        x["reverse"] = {"ligand": "ephrinA", "weight": float(reverse_weight)}
+    return [x, e(receptor="EphB", ligand="ephrinB", axis=1, sign="attract", competition=competition)]
 
 
 def default_set_point(rows):
@@ -233,10 +238,10 @@ def compare(model, data, phenotype):
     return out
 
 
-def run(data_path, seeds, competition=1.0, small=False):
+def run(data_path, seeds, competition=1.0, small=False, reverse_weight=None):
     rows = load_gradients(data_path)
     sp = default_set_point(rows) if competition < 1 else None
-    gd = guidance(competition, sp)
+    gd = guidance(competition, sp, reverse_weight)
     kw = dict(n_ret=24, n_sc=36) if small else {}
     res = {}
     for ph in PHENOTYPES:
@@ -246,7 +251,9 @@ def run(data_path, seeds, competition=1.0, small=False):
             t, isl2 = build_tissue(rows, ph, s, **kw)
             t = grow(t, gd, s, sigma=0.05 if small else 0.03)
             m = model_tz(t, isl2, data[:, 0])
-            per.append(dict(compare(m, data, ph), tz=m.tolist(), n_synapses=int(len(t.connectivity.pre))))
+            c = t.connectivity
+            fp = hashlib.sha256(np.concatenate([c.pre, c.post]).astype(np.int64).tobytes()).hexdigest()[:16]
+            per.append(dict(compare(m, data, ph), tz=m.tolist(), n_synapses=int(len(c.pre)), synapse_hash=fp))
         res[ph] = dict(data=data.tolist(), per_seed=per)
     return res
 
@@ -303,17 +310,20 @@ def main():
     ap.add_argument("--data", required=True, help="dataset directory (python -m neurogenesis data fetch ...) or zip")
     ap.add_argument("--seeds", type=int, default=10)
     ap.add_argument("--competition", type=float, default=1.0)
+    ap.add_argument("--reverse-weight", type=float, default=None,
+                    help="reverse signalling weight w (relative matching only): rank axons by EphA - w ephrin-A")
     ap.add_argument("--out", default="example_out")
     ap.add_argument("--small", action="store_true", help="small sheets for tests")
     ap.add_argument("--cpu", action="store_true", help="accepted for symmetry with the other examples")
     args = ap.parse_args()
-    res = run(args.data, range(args.seeds), args.competition, args.small)
+    res = run(args.data, range(args.seeds), args.competition, args.small, args.reverse_weight)
     summ = summary(res)
     for ph, s in summ.items():
         print(ph, json.dumps(s))
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "stats.json").write_text(json.dumps(dict(seeds=args.seeds, competition=args.competition, small=args.small,
+                                                    reverse_weight=args.reverse_weight,
                                                     merge=MERGE, strip=STRIP, summary=summ, results=res), indent=1))
     plot(res, out / "tz.png")
     print("wrote", out / "stats.json", out / "tz.png")
