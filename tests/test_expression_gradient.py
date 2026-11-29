@@ -140,6 +140,33 @@ def test_no_expression_raises():
         RULES["target"]["expression_gradient"](ctx)
 
 
+def test_chunked_sources_normalise_against_the_whole_projection():
+    """Streamed growth passes one chunk with expression_src_all: the chunk's targets equal the unchunked ones."""
+    t = _tissue()
+    n = N_SIDE ** 2
+    whole = t.expression[:n].astype(float)
+    gd = dict(expression_gradient=GRADIENT + [{"gene": "fate", "axis": 2}])
+    whole[:, 0] = np.arange(n) % 3  # a third gene, constant inside small chunks, varied over the projection
+
+    def ctx(lo, hi):
+        c = GuidanceContext("a", "b", np.zeros((hi - lo, 3)), np.zeros((4, 3)), np.zeros(hi - lo, bool), None, gd,
+                            shift=np.zeros(3), target=np.full((hi - lo, 3), 0.5))
+        c.expression_src = whole[lo:hi]
+        c.expression_names = list(NAMES)
+        return c
+
+    full = ctx(0, n)
+    RULES["target"]["expression_gradient"](full)
+    for lo, hi in ((0, 1), (1, 37), (37, 300), (300, n)):
+        part = ctx(lo, hi)
+        part.expression_src_all = whole
+        RULES["target"]["expression_gradient"](part)
+        assert np.array_equal(part.target, full.target[lo:hi])
+    part = ctx(1, 37)  # without expression_src_all the chunk normalises over itself (the old, chunk-dependent map)
+    RULES["target"]["expression_gradient"](part)
+    assert not np.array_equal(part.target, full.target[1:37])
+
+
 @pytest.mark.parametrize("entry, match", [({"gene": "EphA", "axis": 3}, "axis"),
                                           ({"gene": "EphA", "axis": 0, "sign": "sideways"}, "sign"),
                                           ({"gene": "EphA", "axis": 0, "normalize": "zscore"}, "normalize"),

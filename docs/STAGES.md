@@ -211,7 +211,8 @@ Guidance values are resolved at any depth, so a `Gene` may be one entry of `B`. 
 `genome["guidance"]` (use `Gene` values inside `guidance`), and raises `ValueError` when neither `projections` nor
 `guidance` is given, when a listed projection has no guidance entry, or when a region name is not in `region_map`; a
 region without alive cells is a no-op for that projection. Target rules (e.g. `topographic`, `lamina`,
-`expression_gradient`, which reads the source cells' named expression columns) run before the dense or sparse path,
+`expression_gradient`, which reads the source cells' named expression columns, and `ligand_matching`, which matches
+source receptor levels to a target ligand with competition for target space) run before the dense or sparse path,
 so both paths support them. Limits: the dense path uses O(Ns·Nd) memory (only up to 2048 cells per side by default); no probability rule (not even `no_autapse`) applies unless listed; the sparse path supports only the
 `identity_expression`, `no_autapse` and `source_sign` probability rules and uses a fixed cutoff of 5σ.
 
