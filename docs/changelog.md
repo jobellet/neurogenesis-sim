@@ -25,6 +25,10 @@
   relative matching only). Pre-registered test in the knock-in comparison
   (`docs/hypotheses/2026-11-29-retinocollicular-reverse.md`): it narrows the knock-in gaps in every seed and lowers
   the knock-in errors, but does not give the ki/+ collapse point at any weight.
+- `stochastic_wiring` stage (C8): Markov-chain synapse remodelling with chemistry, competition and correlated
+  activity (Tsigankov & Koulakov 2006); knock-in example `--model energy` with the published parameters. With nothing
+  tuned, the ki/+ collapse point appears (0.71 in 10 of 10 seeds; data 0.76); the nasal gaps are too wide and the WT
+  map is shifted (`docs/use-cases/retinocollicular-knockin.md`).
 - `refine_by_activity`: optional `waves.radius` (wave domains). Knock-in example `--refine baseline|activity` (broad
   projection, then local waves, STDP and competitive elimination). Pre-registered test
   (`docs/hypotheses/2026-11-29-retinocollicular-activity.md`): refinement keeps and sharpens the WT map but does not

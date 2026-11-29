@@ -164,6 +164,50 @@ This does not rule out activity as the explanation. Koulakov and Tsigankov's mod
 energy minimisation, with an activity term that acts over the whole arbor and target. This one only reweights
 synapses that already exist.
 
+(retinocollicular-energy)=
+## One model with every known process: stochastic wiring (2026-11-29)
+The tests above added one mechanism at a time to a rule that places each axon in one step. Here the known processes
+act together in one model, the stochastic wiring model of Tsigankov & Koulakov (2006, J Comput Neurosci), the model
+that Hjorth et al. (2015) found to account for the ki/+ collapse point. It is implemented as the toolbox stage
+`stochastic_wiring` (`docs/STAGES.md`). Synapses are added and removed at random, and each change is kept with a
+probability set by:
+- chemistry from the measured gradients: EphA (+ EphA3) × ephrin-A repulsion, EphB × ephrin-B attraction;
+- competition: a limited number of synapses per axon and per collicular cell;
+- correlated activity: synapses from retinal cells that fire together (correlation exp(−d / 0.11), the length fitted to
+  measured retinal waves, Stafford et al. 2009, Neuron) are favoured on neighbouring collicular cells.
+
+**All parameters are the published ones** used by Hjorth et al. (2015) for this model: forward strength 90, EphB
+strength 135, activity 0.05 / 8, collicular kernel 0.03, competition −500, 1, 1, 0 with exponents 0.5, 2, 2, 0.5,
+EphA normalised by 3.54, 10 000 proposal steps per collicular cell. The geometry follows theirs where possible: about
+2000 RGCs on a disc and 2025 collicular cells (a square here; they used the outline of the adult colliculus). Nothing
+was tuned on the knock-in data.
+
+    python examples/retinocollicular_knockin.py --data <dataset dir> --model energy --seeds 10 --jobs 4
+
+![Termination zones of the stochastic wiring model with the published parameters](../_static/media/retinocollicular_knockin_tz_energy.png)
+
+*Model TZs (lines, mean of 10 seeds) against the measured TZs (symbols). Made by
+`examples/retinocollicular_knockin.py --model energy`.*
+
+| | WT RMSE | ki/ki RMSE | ki/+ RMSE | ki/+ collapse point (data 0.76) | ki/ki pairs merged |
+|---|---:|---:|---:|---|---|
+| published model, 10 seeds | 0.103 ± 0.001 | 0.138 ± 0.003 | 0.146 ± 0.002 | **0.71 in 10 of 10 seeds** | at 0.92 in 6 of 10 seeds (data: never) |
+
+What this shows, in this simulation:
+- **The collapse point appears.** It is the first model on this page that produces it. The ki/+ maps are separate
+  nasally and merge from 0.71 in every seed (data: from 0.76, so one injection early). The merged TZs (0.17 → 0.04)
+  lie on the measured ones (0.18 → 0.02).
+- **Three discrepancies remain:**
+  - the nasal gaps are too wide (ki/ki 0.64 against 0.42 measured; ki/+ 0.50 against 0.17);
+  - the ki/ki maps merge at the most temporal injection in 6 of 10 seeds, while the data stay split;
+  - the WT map is shifted anterior by about 0.08 in mid-retina (RMSE 0.103, against 0.027 for relative matching).
+- Next, still with known processes: reverse signalling (retinal ephrin-A × collicular EphA, measured gradients in the
+  data file but off in this parameter set), which narrowed the nasal gaps in the earlier test, and the real outline of
+  the colliculus. Any parameter without a measured value will be fitted on WT and ki/ki only, so that ki/+ stays a
+  prediction.
+
+Per-seed values: `retinocollicular-knockin-energy-results.json` next to this page (model outputs only).
+
 ## Limits and next steps
 - Reverse signalling (above) reduces the over-separation but does not give the collapse point. Neither does
   activity-dependent refinement as implemented (reweighting of existing synapses after a broad projection). A
