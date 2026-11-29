@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- Docs: removed the "Open In Colab" badges from the tutorial and use-case pages. They pointed to `notebooks/*.ipynb`,
+  which do not exist in the repository, so every badge was a broken link.
 - Ideas from related tools (GENESIS, Neurosim, the Neurosphere Simulator, a reward-STDP sandbox), all off by default;
   existing networks and assays unchanged:
   - `proliferate`: contact inhibition of division (`crowding_radius`, `crowding_k`, `crowding_min`), resting stem cells
