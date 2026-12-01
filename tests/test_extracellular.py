@@ -153,3 +153,67 @@ def test_cancellation_index_known_answers():
     assert ex.cancellation_index(np.hstack([lf, lf]), [1, 1]) == pytest.approx(1.0)
     assert ex.cancellation_index(np.hstack([lf, lf]), [1, -1]) == pytest.approx(0.0)
     assert np.isnan(ex.cancellation_index(np.zeros((5, 2)), [1, 1]))
+
+
+def test_cable_currents_conserve_charge_and_match_dipole():
+    """Transmembrane node currents sum to zero; their dipole equals the summed segment moments and `cable_dipole`."""
+    x = np.array([0.5e-3, -0.1e-3, 0.0, 1e-3])
+    kw = dict(basal_length_m=0.2e-3, basal_axial=0.5)
+    c = ex.cable_currents(x, L, 0.6e-3, **kw)
+    np.testing.assert_allclose(c["node_currents"].sum(1), 0, atol=1e-12)
+    np.testing.assert_allclose((c["node_currents"] * c["node_z"]).sum(1), c["seg_moment"].sum(1), atol=1e-12)
+    np.testing.assert_allclose(ex.cable_dipole(x, L, 0.6e-3, **kw)[0], c["seg_moment"].sum(1))
+
+
+def test_cable_basal_compact_limit_and_closed_basal():
+    """Large soma: a basal input at distance d returns at the soma, m0 = +d * basal_axial (current flows towards the
+    apical side); with basal_axial = 0 (radiating basal dendrites) it has no dipole."""
+    kw = dict(soma_ratio=1e6, basal_length_m=0.2e-3)
+    m0, m1 = ex.cable_dipole([-0.1e-3], L, 100 * L, basal_axial=0.5, **kw)
+    np.testing.assert_allclose(m0, 0.5e-4, rtol=1e-3)
+    np.testing.assert_allclose(m1, -(0.5e-4) ** 2 / 2, rtol=1e-2)
+    m0c, _ = ex.cable_dipole([-0.1e-3], L, 100 * L, basal_axial=0.0, **kw)
+    assert abs(m0c[0]) < 1e-4 * 0.5e-4                        # only the tiny apical leak remains
+    with pytest.raises(ValueError):
+        ex.cable_dipole([-0.3e-3], L, 0.6e-3, basal_length_m=0.2e-3)
+
+
+def test_point_source_potential_and_csd_known_answers():
+    """A single source gives I / (4 pi sigma r); the standard CSD of a contact-centred source pair recovers a sink
+    where current enters."""
+    phi = ex.point_source_potential([[0, 0, 0]], [[1e-9]], [[0, 0, 1e-3], [0, 0, 2e-3]], sigma=0.3)
+    np.testing.assert_allclose(phi[0], 1e-9 / (4 * np.pi * 0.3 * np.array([1e-3, 2e-3])))
+    z = np.linspace(-1e-3, 1e-3, 21)
+    contacts = np.stack([np.zeros_like(z), np.zeros_like(z), z], 1)
+    src = [[0, 0, -0.5e-3], [0, 0, 0.5e-3]]                     # source below, sink above (outward currents)
+    lfp = ex.point_source_potential(src, [[1e-9, -1e-9]], contacts, r_min_m=20e-6)
+    csd = ex.standard_csd(lfp, z[1] - z[0])[0]
+    zi = z[1:-1]
+    assert csd[np.argmin(np.abs(zi - 0.5e-3))] < 0 < csd[np.argmin(np.abs(zi + 0.5e-3))]
+    quad = np.tile(3.0 * z ** 2, (2, 1))
+    np.testing.assert_allclose(ex.standard_csd(quad, z[1] - z[0], sigma=0.3), -0.3 * 6.0, rtol=1e-9)
+
+
+def test_mne_sphere_matches_sarvas():
+    """MNE-Python's spherical forward model gives the same field as `sphere_lead_field` (both Sarvas 1987)."""
+    mne = pytest.importorskip("mne")
+    rng = np.random.default_rng(5)
+    r0, q = rng.normal(size=(6, 3)) * 0.02, rng.normal(size=(6, 3))
+    sp, so = ex.cap_sensors(40, 0.11, triaxial=True)
+    sph = mne.make_sphere_model(r0=(0.0, 0.0, 0.0), head_radius=None, verbose=False)
+    np.testing.assert_allclose(ex.mne_lead_field(r0, q, sp, so, sph), ex.sphere_lead_field(r0, q, sp, so),
+                               rtol=1e-9, atol=1e-12 * 1e-15)
+
+
+def test_depth_log_evidence_picks_the_generating_surface():
+    """Data from patch k plus white noise: model k has the highest evidence; with pure noise no model is strongly
+    preferred."""
+    rng = np.random.default_rng(6)
+    S, T, M = 80, 50, 5
+    g = rng.normal(size=(M, S)) + 3 * rng.normal(size=(1, S))   # similar but distinct candidate fields
+    for k in range(M):
+        y = np.outer(g[k], np.sin(np.linspace(0, 3, T))) * 2.0 + rng.normal(size=(S, T)) * 0.5
+        ev = ex.depth_log_evidence(y, g, 0.25)
+        assert int(np.argmax(ev)) == k
+    ev0 = ex.depth_log_evidence(rng.normal(size=(S, T)) * 0.5, g, 0.25)
+    assert ev0.max() - ev0.min() < 3

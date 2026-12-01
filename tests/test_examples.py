@@ -478,3 +478,22 @@ def test_meg_folded_sheet_example():
     assert strip_deep["cancellation_index"][0] < 0.6 * strip_flat["cancellation_index"][0]
     beam = s[(2.0, 1.0, "beam", "SQUID-like")]
     assert beam["positions"] == 8 and beam["relative_to_flat"][2] > 3 * beam["relative_to_flat"][1]
+
+
+def test_meg_v1_laminar_example_sphere():
+    """Sphere-model quick run: CSD, MEG and the depth comparison are produced; without noise the laminar family chosen
+    by MEG follows the centre of the primary current in most windows; MEG's first granular decision comes after the
+    onset of the layer IV synaptic input; deterministic."""
+    sys.path.insert(0, str(ROOT))
+    from examples import meg_v1_laminar as m
+    r = m.run("sphere")
+    s = m.summary(r)
+    clean = [x for x in s if x["snr_db"] == "None"][0]
+    assert clean["meg_equals_current_centre"] > 0.75
+    t_l4 = clean["synapse_sequence"][0]
+    assert t_l4[1] == "granular"
+    granular = [t for t, lab in clean["meg_sequence"] if lab == "granular"]
+    assert granular and granular[0] > t_l4[0]
+    p = r["patches"][0]
+    assert 5 < p["peak_moment_nAm"] < 20 and len(p["csd"]) == m.TICKS
+    assert m.summary(m.run("sphere")) == s

@@ -2,7 +2,7 @@
 aligned cells (each a dipole along the local surface normal, as Purkinje cells in the cerebellar cortex) folded into
 parallel folds (folia), seen by radial point magnetometers.
 
-Forward-model studies of cerebellar MEG (Samuelsson et al. 2020, PNAS; Roos, Hamalainen & Iivanainen 2026, Hum Brain
+Forward-model studies of cerebellar MEG (Samuelsson et al. 2020, Hum Brain Mapp 41:2357; Roos, Hamalainen & Iivanainen 2026, Hum Brain
 Mapp 47:e70514) activate uniform patches of the folded surface (10 mm radius, 1 nA·m/mm²). In the cerebellar cortex,
 synchronous activity has shapes set by the circuit: a beam of parallel fibres runs along a folium, while a climbing-fibre
 microzone is a narrow strip across the folia (Oscarsson 1979; Apps & Hawkes 2009, Nat Rev Neurosci). This example

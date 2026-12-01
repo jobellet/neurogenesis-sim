@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- J14, V1 laminar MEG with a known ground truth (`examples/meg_v1_laminar.py`, `docs/use-cases/meg-from-circuits.md`):
+  `cable_currents` (segment primary currents and node transmembrane currents, optional basal dendrite),
+  `point_source_potential`, `standard_csd`, `mne_lead_field` (realistic heads through MNE-Python, optional extra
+  `meg`; equal to `sphere_lead_field` on a sphere) and `depth_log_evidence`. On fsaverage V1 with a 3-layer BEM, the
+  MEG depth comparison reports granular then supragranular evidence, as in human V1, but its granular phase comes
+  20–30 ms after the layer IV input, from layer II/III inputs onto layer 5 dendrites.
 - `neurogenesis.analysis.extracellular` (J14): current dipoles of synaptic currents along passive ball-and-stick
   dendrites (`cable_dipole`), per-cell dipoles over time from spikes (`synaptic_dipoles`), the MEG field in a
   spherical head (`sphere_lead_field`, `sphere_meg`, Sarvas 1987), the cancellation index (`cancellation_index`) and

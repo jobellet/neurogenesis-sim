@@ -18,6 +18,11 @@ symmetric around the soma (closed fields, Lorente de Nó 1947) have no net dipol
 - `cancellation_index`: the norm of the summed field over the sum of the norms of each source's field, for
   simultaneous sources (Ahlfors et al. 2010, Hum Brain Mapp 31:140): 1 when all sources add, 0 when they cancel.
 - `cap_sensors`: point magnetometers spread evenly on a spherical cap, radial or triaxial.
+- `cable_currents`: per segment primary dipoles (MEG sources) and per node transmembrane currents (LFP sources) of a
+  ball-and-stick neuron with optional basal dendrite; `point_source_potential` and `standard_csd`: laminar LFP and
+  CSD from the same currents.
+- `mne_lead_field`: the MEG field in a realistic head (BEM) through MNE-Python (optional extra `meg`).
+- `depth_log_evidence`: compare candidate depth surfaces by the log evidence of a single-patch Gaussian model.
 
 Units: SI. Lengths in metres, currents in amperes (or weight units times `current_per_weight`), dipole moments in
 A·m, first moments in A·m², fields in tesla, one tick = 1 ms. Cost: `synaptic_dipoles` O(spikes x out-degree + N T)
@@ -31,47 +36,121 @@ MU0_4PI = 1e-7          # mu_0 / (4 pi), T·m/A
 _BLOCK = 1 << 20        # events or lead-field columns per block (bounds memory)
 
 
-def cable_dipole(x_m, length_m: float, lam_m: float, soma_ratio: float = 1.0, n_seg: int = 64,
-                 freq_hz: float = 0.0, tau_m_ms: float = 20.0):
-    """Dipole of a unit current (1 A, inward) injected at distance `x_m` (array, m) along a passive dendrite of
-    `length_m` (sealed end) with space constant `lam_m`, attached at x = 0 to a soma whose input conductance is
-    `soma_ratio` times that of a semi-infinite dendrite (1 / (r_a lam)). The cable is cut into `n_seg` segments; values
-    between nodes are interpolated linearly. At `freq_hz` > 0 the membrane admittance is g (1 + i 2 pi f tau_m) and the
-    results are complex (amplitude and phase relative to the current).
-
-    Returns (m0, m1), arrays shaped like x: m0 (m) is the dipole moment per ampere along the cell axis (soma -> tip);
-    an inward current at x > 0 flows back to the soma, so m0 < 0. m1 (m²) is its first moment about the soma; m1 / m0
-    is the centre of the primary current. In the limit of a large soma and lam >> length, m0 = -x and m1 = -x² / 2."""
-    x = np.asarray(x_m, np.float64)
+def _cable(length_m, lam_m, soma_ratio, n_seg, freq_hz, tau_m_ms, basal_length_m, basal_lam_m, basal_axial):
+    """Passive ball-and-stick(s) solved for a unit injection at every node. Node 0 is the soma; apical nodes follow at
+    distances k h along +axis, then basal nodes at electrical distances k h_b, placed at -k h_b * basal_axial on the
+    axis. Both cables have the same axial resistance per length (1); lam sets each cable's membrane leak. Returns
+    node_z (n,), seg_z (n - 1,), seg_dz (n - 1,) axis length of each segment (away from the soma), node currents
+    (n, n) and segment axial currents (n - 1, n) for unit injection at each node (column), the latter positive away
+    from the soma."""
     if length_m <= 0 or lam_m <= 0:
         raise ValueError("length_m and lam_m must be positive")
-    if np.any((x < 0) | (x > length_m)):
-        raise ValueError("x_m must lie in [0, length_m]")
-    n = int(n_seg)
-    h = length_m / n
-    z = np.arange(n + 1) * h
+    na = int(n_seg)
+    ha = length_m / na
+    nb = 0
+    if basal_length_m and basal_length_m > 0:
+        nb = max(1, int(round(n_seg * basal_length_m / length_m)))
+        hb = basal_length_m / nb
+        lam_b = basal_lam_m or lam_m
     jw = 1j * 2 * np.pi * freq_hz * tau_m_ms * 1e-3 if freq_hz else 0.0
-    g_m = 1.0 / lam_m ** 2                               # membrane conductance per length, with r_a = 1 per length
-    y = np.full(n + 1, g_m * h, complex) * (1 + jw)
-    y[[0, n]] *= 0.5                                     # end nodes own half a segment
-    y[0] += soma_ratio / lam_m * (1 + jw)
-    a = np.zeros((n + 1, n + 1), complex)
-    g_ax = 1.0 / h
-    i = np.arange(n)
-    a[i, i] += g_ax
-    a[i + 1, i + 1] += g_ax
-    a[i, i + 1] -= g_ax
-    a[i + 1, i] -= g_ax
-    a[np.arange(n + 1), np.arange(n + 1)] += y
-    v = np.linalg.solve(a, np.eye(n + 1))                # column k: voltages for unit injection at node k
-    i_ax = g_ax * (v[:-1] - v[1:])                       # axial current in segment s (+ = towards the tip), (n, n+1)
-    mid = z[:-1] + h / 2
-    m0_n = h * i_ax.sum(0)
-    m1_n = h * (mid[:, None] * i_ax).sum(0)
+    n = 1 + na + nb
+    parent = np.concatenate([[-1], np.arange(na), [0] if nb else [], na + np.arange(1, nb)]).astype(int)
+    node_z = np.concatenate([np.arange(na + 1) * ha, -np.arange(1, nb + 1) * hb * basal_axial if nb else []])
+    seg_len = np.concatenate([np.full(na, ha), np.full(nb, hb) if nb else []])
+    g_m = np.concatenate([np.full(na, 1.0 / lam_m ** 2), np.full(nb, 1.0 / lam_b ** 2) if nb else []])
+    child = np.arange(1, n)
+    par = parent[1:]
+    y = np.zeros(n, complex)
+    np.add.at(y, child, 0.5 * g_m * seg_len)
+    np.add.at(y, par, 0.5 * g_m * seg_len)
+    y[0] += soma_ratio / lam_m
+    y *= 1 + jw
+    g = 1.0 / seg_len
+    a = np.zeros((n, n), complex)
+    np.add.at(a, (child, child), g)
+    np.add.at(a, (par, par), g)
+    np.add.at(a, (child, par), -g)
+    np.add.at(a, (par, child), -g)
+    a[np.arange(n), np.arange(n)] += y
+    v = np.linalg.solve(a, np.eye(n))
+    i_m = y[:, None] * v                                   # outward membrane currents per unit injection
+    i_ax = g[:, None] * (v[par] - v[child])                # axial current from parent to child
+    seg_z = 0.5 * (node_z[par] + node_z[child])
+    seg_dz = node_z[child] - node_z[par]
     if not freq_hz:
-        m0_n, m1_n = m0_n.real, m1_n.real
-    m0 = np.interp(x, z, m0_n.real) + (1j * np.interp(x, z, m0_n.imag) if freq_hz else 0)
-    m1 = np.interp(x, z, m1_n.real) + (1j * np.interp(x, z, m1_n.imag) if freq_hz else 0)
+        i_m, i_ax = i_m.real, i_ax.real
+    return node_z, seg_z, seg_dz, i_m, i_ax, (na, nb, ha, hb if nb else 0.0)
+
+
+def _injection_weights(x, geom):
+    """(len(x), n_nodes) weights spreading each injection over its two neighbouring nodes (x >= 0 apical distance,
+    x < 0 basal distance)."""
+    na, nb, ha, hb = geom
+    n = 1 + na + nb
+    w = np.zeros((len(x), n))
+    for i, xi in enumerate(x):
+        if xi >= 0:
+            k = min(int(xi / ha), na - 1)
+            f = xi / ha - k
+            w[i, k] += 1 - f
+            w[i, k + 1] += f
+        else:
+            d = -xi / hb
+            k = min(int(d), nb - 1)
+            f = d - k
+            lo = 0 if k == 0 else na + k
+            w[i, lo] += 1 - f
+            w[i, na + k + 1] += f
+    return w
+
+
+def cable_currents(x_m, length_m: float, lam_m: float, soma_ratio: float = 1.0, n_seg: int = 64, freq_hz: float = 0.0,
+                   tau_m_ms: float = 20.0, basal_length_m: float = 0.0, basal_lam_m: float = None,
+                   basal_axial: float = 1.0) -> dict:
+    """Currents of a passive neuron for a unit inward current (1 A) injected at `x_m` (array, m): x >= 0 is the
+    distance along the apical dendrite (`length_m`, space constant `lam_m`, sealed end), x < 0 the distance along an
+    optional basal dendrite (`basal_length_m`, `basal_lam_m`, default `lam_m`) that leaves the soma the opposite way;
+    `basal_axial` in [0, 1] is the mean projection of basal dendrites on the cell axis (they radiate; 0 = closed).
+    The soma's input conductance is `soma_ratio` times that of a semi-infinite apical dendrite (1 / (r_a lam)); a
+    cable is cut into `n_seg` segments (basal in proportion); injections between nodes are split linearly. At
+    `freq_hz` > 0 the membrane admittance is g (1 + i 2 pi f tau_m) and the results are complex.
+
+    Returns dict with, along the cell axis (soma at 0, + towards the apical tip):
+
+    - node_z (n,) and node_currents (len(x), n): transmembrane currents, outward positive, the synaptic inward current
+      included, summing to 0: point sources for extracellular potentials (`point_source_potential`);
+    - seg_z (n - 1,) and seg_moment (len(x), n - 1): primary current dipole of each segment along the axis (A·m per A):
+      sources for the magnetic field. Their sum is `cable_dipole`'s m0."""
+    x = np.asarray(x_m, np.float64).ravel()
+    lo, eps = -(basal_length_m or 0.0), 1e-9 * length_m
+    if np.any((x > length_m + eps) | (x < lo - eps)):
+        raise ValueError("x_m must lie in [-basal_length_m, length_m]")
+    x = np.clip(x, lo, length_m)
+    node_z, seg_z, seg_dz, i_m, i_ax, geom = _cable(length_m, lam_m, soma_ratio, n_seg, freq_hz, tau_m_ms,
+                                                    basal_length_m, basal_lam_m, basal_axial)
+    w = _injection_weights(x, geom)
+    node = w @ i_m.T - w
+    seg = (w @ i_ax.T) * seg_dz
+    return dict(node_z=node_z, node_currents=node, seg_z=seg_z, seg_moment=seg)
+
+
+def cable_dipole(x_m, length_m: float, lam_m: float, soma_ratio: float = 1.0, n_seg: int = 64,
+                 freq_hz: float = 0.0, tau_m_ms: float = 20.0, basal_length_m: float = 0.0, basal_lam_m: float = None,
+                 basal_axial: float = 1.0):
+    """Dipole of a unit current (1 A, inward) injected at `x_m` (array, m) of a passive ball-and-stick neuron (Rall
+    1959, Exp Neurol): an apical dendrite of `length_m` with space constant `lam_m`, an optional basal dendrite
+    (x < 0; see `cable_currents` for every argument) and a soma whose input conductance is `soma_ratio` times that of a
+    semi-infinite dendrite. At `freq_hz` > 0 the results are complex (amplitude and phase relative to the current).
+
+    Returns (m0, m1), arrays shaped like x: m0 (m) is the dipole moment per ampere along the cell axis (soma -> apical
+    tip); an inward current at x > 0 flows back to the soma, so m0 < 0. m1 (m²) is its first moment about the soma;
+    m1 / m0 is the centre of the primary current. In the limit of a large soma and lam >> length, m0 = -x and
+    m1 = -x² / 2."""
+    x = np.asarray(x_m, np.float64)
+    c = cable_currents(x.ravel(), length_m, lam_m, soma_ratio, n_seg, freq_hz, tau_m_ms, basal_length_m, basal_lam_m,
+                       basal_axial)
+    m0 = c["seg_moment"].sum(1).reshape(x.shape)
+    m1 = (c["seg_moment"] * c["seg_z"]).sum(1).reshape(x.shape)
     return m0, m1
 
 
@@ -221,3 +300,85 @@ def cap_sensors(n: int, radius_m: float, max_polar_deg: float = 90.0, axis=(0.0,
     t1 /= np.linalg.norm(t1, axis=1)[:, None]
     t2 = np.cross(radial, t1)
     return np.repeat(pos, 3, 0), np.stack([radial, t1, t2], 1).reshape(-1, 3)
+
+
+def point_source_potential(source_positions_m, currents, electrode_positions_m, sigma: float = 0.3,
+                           r_min_m: float = 5e-6):
+    """(T, E) extracellular potential (V) at electrodes from point current sources in an infinite homogeneous
+    conductor of conductivity `sigma` (S/m): phi = sum_k I_k / (4 pi sigma max(r, r_min)) (the point-source
+    approximation used for LFPs, e.g. Lindén et al. 2014, Front Neuroinform). currents: (T, K) outward currents (A)
+    at the K sources (e.g. `cable_currents` node currents times synaptic currents), or (K,). Cost O(T K E) through
+    one (K, E) matrix."""
+    src = np.asarray(source_positions_m, np.float64).reshape(-1, 3)
+    el = np.asarray(electrode_positions_m, np.float64).reshape(-1, 3)
+    cur = np.asarray(currents, np.float64)
+    one = cur.ndim == 1
+    cur = cur.reshape(-1 if not one else 1, len(src)) if one else cur
+    r = np.maximum(np.linalg.norm(src[:, None, :] - el[None], axis=2), r_min_m)
+    out = cur @ (1.0 / (4 * np.pi * sigma * r))
+    return out[0] if one else out
+
+
+def standard_csd(lfp, spacing_m: float, sigma: float = 0.3):
+    """Current source density (A/m³) from potentials (T, C) on C equally spaced contacts of a laminar probe:
+    -sigma d²phi/dz² by second differences (Nicholson & Freeman 1975, J Neurophysiol; Mitzdorf 1985, Physiol Rev).
+    Returns (T, C - 2) for the inner contacts; negative values are sinks (net inward current)."""
+    p = np.asarray(lfp, np.float64)
+    return -sigma * (p[:, 2:] - 2 * p[:, 1:-1] + p[:, :-2]) / spacing_m ** 2
+
+
+def mne_lead_field(positions_m, orientations, sensor_positions_m, sensor_orientations, bem):
+    """(S, N) MEG field (T) of 1 A·m dipoles along `orientations` at `positions_m`, computed by MNE-Python (optional:
+    `pip install "neurogenesis-sim[meg]"`) for point magnetometers at `sensor_positions_m` with unit
+    `sensor_orientations`, all in the same (MRI surface RAS, metres) coordinates. `bem`: an MNE BEM solution (or its
+    file name, e.g. fsaverage's 3-layer solution) or sphere model (`mne.make_sphere_model`). Dipoles must lie inside
+    the inner skull (or the sphere)."""
+    try:
+        import mne
+        from mne.io.constants import FIFF
+    except ImportError as e:   # pragma: no cover - the extra is installed in CI
+        raise ImportError('mne_lead_field needs MNE-Python: pip install "neurogenesis-sim[meg]"') from e
+    pos = np.asarray(positions_m, np.float64).reshape(-1, 3)
+    ori = np.asarray(orientations, np.float64).reshape(-1, 3)
+    sp = np.asarray(sensor_positions_m, np.float64).reshape(-1, 3)
+    so = np.asarray(sensor_orientations, np.float64).reshape(-1, 3)
+    so = so / np.linalg.norm(so, axis=1)[:, None]
+    info = mne.create_info([f"M{i:04d}" for i in range(len(sp))], 1000.0, "mag")
+    for ch, p, z in zip(info["chs"], sp, so):
+        helper = np.array([1.0, 0, 0]) if abs(z[0]) < 0.9 else np.array([0, 1.0, 0])
+        x = np.cross(helper, z)
+        x /= np.linalg.norm(x)
+        y = np.cross(z, x)
+        ch["loc"][:12] = np.concatenate([p, x, y, z])
+        ch["coil_type"] = FIFF.FIFFV_COIL_POINT_MAGNETOMETER
+        ch["coord_frame"] = FIFF.FIFFV_COORD_DEVICE
+    with info._unlock():
+        info["dev_head_t"] = mne.transforms.Transform("meg", "head")   # identity: device = head = MRI coordinates
+    nn = np.tile([0.0, 0.0, 1.0], (len(pos), 1))
+    src = mne.setup_volume_source_space(pos=dict(rr=pos, nn=nn), verbose=False)
+    trans = mne.transforms.Transform("head", "mri")
+    fwd = mne.make_forward_solution(info, trans, src, bem, meg=True, eeg=False, verbose=False)
+    if fwd["nsource"] != len(pos):
+        raise ValueError("some dipoles fall outside the conductor model")
+    g = fwd["sol"]["data"].reshape(len(sp), len(pos), 3)
+    return np.einsum("snk,nk->sn", g, ori)
+
+
+def depth_log_evidence(data, patch_fields, noise_var: float):
+    """Log evidence of each candidate source model for sensor data (S, T) under white noise of variance `noise_var`
+    (T²): y_t ~ N(0, lam g gᵀ + noise_var I), g the summed lead field (S,) of a candidate patch (one per depth
+    surface, `patch_fields` (M, S)), lam >= 0 at its maximum-likelihood value (lam = (B / a - noise_var) / a, a = g·g,
+    B = mean_t (gᵀ y_t)², 0 if negative). With one patch prior per model this is the form of the depth comparison of
+    Bonaiuto et al. (2018, NeuroImage 167:372) and Szul et al. (2026), with the free energy replaced by the exact
+    log evidence of the linear Gaussian model. Returns (M,) log evidences (nats); differences > 3 are conventionally
+    strong."""
+    y = np.asarray(data, np.float64)
+    g = np.asarray(patch_fields, np.float64)
+    S, T = y.shape
+    a = (g ** 2).sum(1)
+    b = ((g @ y) ** 2).mean(1)
+    lam = np.maximum((b / a - noise_var) / a, 0.0)
+    quad = (y ** 2).sum() / noise_var
+    out = -0.5 * T * (S * np.log(2 * np.pi * noise_var) + np.log1p(lam * a / noise_var))
+    out -= 0.5 * (quad - lam / (noise_var * (noise_var + lam * a)) * ((g @ y) ** 2).sum(1))
+    return out

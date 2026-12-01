@@ -817,11 +817,12 @@ should show from a grown or hand-made circuit, so that claims made from those re
 anatomy and cell properties: current dipoles of synaptic currents along dendrites, the MEG field in a head model,
 cancellation over folded sheets, then laminar LFP / CSD and EEG. Analysis only (`neurogenesis.analysis`), pure NumPy;
 realistic head models (BEM through MNE-Python) as an optional extra.
-- **Status:** partial: `neurogenesis.analysis.extracellular` (passive ball-and-stick dipoles, synaptic dipoles over
-  time, spherical-head MEG with each dipole at the centre of its primary current, cancellation index, sensor caps);
-  examples `meg_laminar_depth.py` and `meg_folded_sheet.py` (use case `docs/use-cases/meg-from-circuits.md`). Not done: laminar
-  LFP and CSD from the same currents, EEG (multi-shell sphere), dipoles from grown arbors (N-phase morphologies),
-  realistic head models, inverse methods matched to the published pipelines.
+- **Status:** partial: `neurogenesis.analysis.extracellular` (ball-and-stick cells with basal dendrites, segment and
+  node currents, synaptic dipoles over time, spherical-head MEG, realistic heads through MNE-Python, laminar LFP and
+  CSD, depth log evidence, cancellation index, sensor caps); examples `meg_v1_laminar.py` (fsaverage V1, BEM),
+  `meg_laminar_depth.py` and `meg_folded_sheet.py` (use case `docs/use-cases/meg-from-circuits.md`). Not done: EEG,
+  dipoles from grown arbors (N-phase morphologies), spiking networks instead of mean-field rates, fitting a column to
+  laminar recordings, the published inversion software (laMEG).
 
 **J13. Citable releases.** `CITATION.cff`, a Zenodo DOI per tagged release, and a JOSS paper (`paper.md`) once the
 repository is public.
