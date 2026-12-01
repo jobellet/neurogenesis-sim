@@ -63,7 +63,8 @@ Control A. Dashed line: chance.
 | the centre of the current | 70 µm | 191 µm |
 | the depth of the input | 170 µm | 419 µm |
 
-MEG picks the lamina of the current centre in 82 % of cases and the lamina of the input in 45 %.
+MEG picks the lamina of the current centre in 82 % of cases and the lamina of the input in 45 %. The 11 surfaces are 308 µm apart, so
+even a perfect method is off by up to 154 µm (median about 77 µm): the 70 µm distance to the centre is that rounding.
 
 ```{figure} ../_static/media/meg-human-fig3_physics_control.png
 :width: 95%
@@ -103,6 +104,10 @@ Control C. Median current centre for six cell–input pairs under eight membrane
 ```
 
 ## 5. What this means
+- Once control B holds (a population of neurons acts as a dipole patch at its current centre), that laminar MEG finds
+  the centre is close to a mathematical consequence. The two real findings are the size of the gap between input and
+  current centre in human neurons (150–350 µm for apical inputs, robust to membrane uncertainty), and that the
+  published method resolves the centre to its surface spacing at realistic SNR in a realistic head.
 - A laminar MEG result is a statement about **where current flows inside neurons**. That is a real and useful
   measurement, and the method finds it well at good SNR.
 - To turn it into "which layer received input", one needs to know which cells receive the input and their shape. Input
