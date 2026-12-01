@@ -446,59 +446,6 @@ def test_elife_retina_ephrin_reader(tmp_path):
     assert np.allclose(out, [1.0, 0.5, 0.25])               # only ephrin-A5 present in the toy file, amplitude 1
 
 
-def test_meg_laminar_depth_example(tmp_path):
-    """The CLI runs; layer I input onto apical tufts has a defined MEG depth below lamina I (its current runs down the
-    dendrite), layer IV input onto passing dendrites a much smaller net moment; same seed, same result."""
-    sys.path.insert(0, str(ROOT))
-    from examples.meg_laminar_depth import run
-    r = run(cells_per_class=60, synapses_per_cell=5)
-    l1, l4 = r["inputs"]["L1 input"], r["inputs"]["L4 input"]
-    assert l1["synapse_laminae"] == ["I"] and l1["depth_defined"] and l1["best_surface_lamina"] != "I"
-    assert abs(l4["moment_per_synapse_fAm"]) < 0.5 * abs(l1["moment_per_synapse_fAm"])
-    assert r["inputs"]["L1 input"]["moment_per_synapse_fAm"] < 0 < l1["current_centre_depth_mm"]
-    assert run(cells_per_class=60, synapses_per_cell=5) == r
-    out = subprocess.run([sys.executable, str(ROOT / "examples" / "meg_laminar_depth.py"), "--cells-per-class", "30",
-                          "--synapses-per-cell", "3", "--out", str(tmp_path / "r.json")],
-                         capture_output=True, text=True, cwd=tmp_path)
-    assert out.returncode == 0, out.stderr
-    assert len(json.loads((tmp_path / "r.json").read_text())["runs"]) == 9
-
-
-def test_meg_folded_sheet_example():
-    """Coarse sheet: the flat sheet is the reference (relative field 1); a strip across deep folds cancels more than on
-    a flat sheet; a beam along the folds ranges widely with its position on the fold."""
-    sys.path.insert(0, str(ROOT))
-    from examples.meg_folded_sheet import run
-    r = run(spacing_mm=0.4)
-    s = {(x["wavelength_mm"], x["amplitude_mm"], x["shape"], x["sensors"]): x for x in r["summary"]}
-    for key, x in s.items():
-        if key[1] == 0.0:
-            assert x["relative_to_flat"][1] == pytest.approx(1.0)
-    strip_flat, strip_deep = s[(2.0, 0.0, "strip", "SQUID-like")], s[(2.0, 2.0, "strip", "SQUID-like")]
-    assert strip_deep["cancellation_index"][0] < 0.6 * strip_flat["cancellation_index"][0]
-    beam = s[(2.0, 1.0, "beam", "SQUID-like")]
-    assert beam["positions"] == 8 and beam["relative_to_flat"][2] > 3 * beam["relative_to_flat"][1]
-
-
-def test_meg_v1_laminar_example_sphere():
-    """Sphere-model quick run: CSD, MEG and the depth comparison are produced; without noise the laminar family chosen
-    by MEG follows the centre of the primary current in most windows; MEG's first granular decision comes after the
-    onset of the layer IV synaptic input; deterministic."""
-    sys.path.insert(0, str(ROOT))
-    from examples import meg_v1_laminar as m
-    r = m.run("sphere")
-    s = m.summary(r)
-    clean = [x for x in s if x["snr_db"] == "None"][0]
-    assert clean["meg_equals_current_centre"] > 0.75
-    t_l4 = clean["synapse_sequence"][0]
-    assert t_l4[1] == "granular"
-    granular = [t for t, lab in clean["meg_sequence"] if lab == "granular"]
-    assert granular and granular[0] > t_l4[0]
-    p = r["patches"][0]
-    assert 5 < p["peak_moment_nAm"] < 20 and len(p["csd"]) == m.TICKS
-    assert m.summary(m.run("sphere")) == s
-
-
 def _fake_neuron(path, depth_um, apical_um, basal_um=150.0):
     """A pyramidal-like SWC: soma, an apical dendrite towards -y (the slice's pia side) with an oblique branch, and a
     basal dendrite."""
@@ -518,8 +465,8 @@ def _fake_neuron(path, depth_um, apical_um, basal_um=150.0):
 
 
 def test_meg_human_neurons_example_on_synthetic_cells(tmp_path):
-    """The analysis runs on SWC files in the Allen layout (no download): per-class table and population; apical input
-    to a deep cell has its current centre between the synapses and the soma, below the input lamina."""
+    """The analysis runs on SWC files in the Allen layout (no download): apical input to a deep cell has its current
+    centre between the synapses and the soma."""
     sys.path.insert(0, str(ROOT / "examples"))
     import meg_human_neurons as m
     (tmp_path / "swc").mkdir()
@@ -534,5 +481,5 @@ def test_meg_human_neurons_example_on_synthetic_cells(tmp_path):
     tab = r["variants"]["reference"]["classes"]
     l5 = tab["V"]["II/III"]
     assert l5["n"] == 3 and l5["p_median_nAm_per_mA"] < 0
-    assert l5["centre_median"] > 0.38                                  # below lamina II/III: between input and soma
-    assert set(r["variants"]["reference"]["population"]) == {"L4 pyramidal-like", "L4 closed field"}
+    assert l5["between_input_and_soma"] == 1.0 and l5["shift_towards_soma_um"] > 0
+    assert r["laminae"] == m.LAMINAE and "physics_control" not in r

@@ -458,7 +458,9 @@ def csd_current_centre(csd, z_m, dz_m: float = None):
     p = sum_n s_n z_n and its first moment m1 = sum_n s_n z_n² / 2 (s_n the transmembrane currents, summing to zero),
     so the centre of the primary current, the depth laminar MEG reports, is m1 / p (see `tree_currents`). Applied to
     a column-averaged CSD this gives, per unit cortical area, p (A/m) and the centre (m), without any cell model.
-    Returns dict(p (T,), centre (T,), nan where p = 0)."""
+    The identity needs every source and sink of the column on the probe: `balance` = abs(sum CSD) / sum abs(CSD) (0 when the
+    currents on the probe sum to zero); with a large balance the centre depends on the origin of z and is not valid.
+    Returns dict(p (T,), centre (T,), balance (T,); nan where undefined)."""
     s = np.asarray(csd, np.float64)
     z = np.asarray(z_m, np.float64)
     if s.ndim == 1:
@@ -468,4 +470,6 @@ def csd_current_centre(csd, z_m, dz_m: float = None):
     m1 = (s * z ** 2).sum(1) * dz / 2
     with np.errstate(invalid="ignore", divide="ignore"):
         centre = np.where(p != 0, m1 / p, np.nan)
-    return dict(p=p, centre=centre)
+        tot = np.abs(s).sum(1)
+        balance = np.where(tot > 0, np.abs(s.sum(1)) / tot, np.nan)
+    return dict(p=p, centre=centre, balance=balance)

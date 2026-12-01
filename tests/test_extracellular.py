@@ -273,3 +273,6 @@ def test_csd_moments_give_the_current_centre_of_any_tree():
         np.testing.assert_allclose((r["node_currents"] * z ** 2).sum(1) / 2, m1, atol=1e-15)
         c = ex.csd_current_centre(r["node_currents"], z, dz_m=1.0)
         np.testing.assert_allclose(c["centre"], m1 / r["dipole"][:, axis], rtol=1e-9)
+        assert np.all(c["balance"] < 1e-9)                          # every source and sink present
+    part = ex.csd_current_centre(r["node_currents"][:, : n // 2], xyz[: n // 2, 2], dz_m=1.0)
+    assert np.nanmax(part["balance"]) > 1e-3                        # a truncated profile is flagged

@@ -1,25 +1,16 @@
 # Changelog
 
 ## Unreleased (November 2026)
-- J14, what laminar MEG measures (`examples/meg_human_neurons.py`, `docs/use-cases/meg-laminar-human-neurons.md`):
-  `tree_currents` and `tree_membrane_area` (passive currents of reconstructed dendritic trees), `csd_current_centre`
-  (the depth laminar MEG reports, from a CSD profile; exact for any tree). On 156 human neurons (Allen Cell Types
-  Database, by manifest) in a realistic head, the published depth comparison reports the centre of the intracellular
-  current (median 47 µm away at 20 dB) and the lamina of the input in only 42 % of cases; four controls (the method
-  on its own model, whole-tree versus centre fields, membrane variations, the CSD identity).
-- J14, V1 laminar MEG with a known ground truth (`examples/meg_v1_laminar.py`, `docs/use-cases/meg-from-circuits.md`):
-  `cable_currents` (segment primary currents and node transmembrane currents, optional basal dendrite),
-  `point_source_potential`, `standard_csd`, `mne_lead_field` (realistic heads through MNE-Python, optional extra
-  `meg`; equal to `sphere_lead_field` on a sphere) and `depth_log_evidence`; ball-and-stick cells with macaque-like
-  timing, an example of the tools (its timing is not comparable with human data).
-- `neurogenesis.analysis.extracellular` (J14): current dipoles of synaptic currents along passive ball-and-stick
-  dendrites (`cable_dipole`), per-cell dipoles over time from spikes (`synaptic_dipoles`), the MEG field in a
-  spherical head (`sphere_lead_field`, `sphere_meg`, Sarvas 1987), the cancellation index (`cancellation_index`) and
-  sensor caps (`cap_sensors`); known-answer tests in `tests/test_extracellular.py`. Exploratory examples
-  `meg_laminar_depth.py` and `meg_folded_sheet.py` check published claims on laminar and cerebellar MEG
-  (`docs/use-cases/meg-from-circuits.md`): in a ball-and-stick column, layer I input is placed in lamina II/III and
-  layer IV input is nearly silent; on a folded sheet, a microzone-shaped strip cancels as much as a uniform patch,
-  while a beam along a fold ranges from almost nothing to 1.4 times the flat-sheet field.
+- `neurogenesis.analysis.extracellular` (J14): the electric and magnetic signals of synaptic currents. Current dipoles
+  of ball-and-stick cells (`cable_dipole`, `cable_currents`) and of reconstructed dendritic trees (`tree_currents`,
+  `tree_membrane_area`), per-cell dipoles over time from spikes (`synaptic_dipoles`), MEG in a spherical head
+  (`sphere_lead_field`, `sphere_meg`, Sarvas 1987) or a realistic head through MNE-Python (`mne_lead_field`, optional
+  extra `meg`), laminar LFP and CSD (`point_source_potential`, `standard_csd`), the centre of the primary current from
+  a CSD profile (`csd_current_centre`, exact for any tree), the single-patch depth comparison of laminar MEG
+  (`depth_log_evidence`), the cancellation index and sensor caps; known-answer tests in `tests/test_extracellular.py`.
+  Study `examples/meg_human_neurons.py` (`docs/use-cases/meg-laminar-human-neurons.md`): with 156 reconstructed human
+  neurons in a realistic head, laminar MEG reports the centre of the intracellular current, not the depth of the
+  input, with four controls.
 - Docs: removed the "Open In Colab" badges from the tutorial and use-case pages. They pointed to `notebooks/*.ipynb`,
   which do not exist in the repository, so every badge was a broken link.
 - Fix: in streamed growth (`grow_axons_streaming`), `expression_gradient` normalised each gene (`normalize="minmax"`)
