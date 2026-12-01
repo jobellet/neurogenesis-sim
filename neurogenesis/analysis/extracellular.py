@@ -461,7 +461,7 @@ def csd_current_centre(csd, z_m, dz_m: float = None):
     The identity needs every source and sink of the column on the probe: `balance` = abs(sum CSD) / sum abs(CSD) (0 when the
     currents on the probe sum to zero); with a large balance the centre depends on the origin of z and is not valid.
     The centre is meaningful only when the currents form one dominant dipole: `coherence` = abs(p) / sum_n abs(s_n) abs(z_n - z̄)
-    (z̄ the |s|-weighted mean position) is 1 for a single sink-source pair and near 0 when opposite dipoles cancel
+    (z̄ the mean position weighted by abs(s)) is 1 for a single sink-source pair and near 0 when opposite dipoles cancel
     (then MEG sees little, and the centre can fall outside the column). Unlike p and the centre, coherence depends
     on fine-scale structure: compute it on a profile smoothed to the probe's real spatial resolution, and report how
     it changes with that choice.
