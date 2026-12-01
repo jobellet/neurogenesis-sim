@@ -52,11 +52,6 @@
   (`docs/hypotheses/2026-11-29-retinocollicular-fit-plan.md`): outline plus reverse signalling (strength 90, fitted on
   WT and ki/ki) halves the WT error and lowers the held-out ki/+ error, but predicts the collapse point too early
   (0.60; data 0.76).
-- Knock-in example: `--elife` (retinal ephrin-A shapes from the qPCR source data of eLife 2020;9:e59754, manifest
-  `examples/datasets/elife2020-59754-fig1.json`, CC BY 4.0, fetched, not copied) and `--scale ki_dose_span=...`.
-  Planned fit 2 (`docs/hypotheses/2026-11-29-retinocollicular-fit-plan-2.md`): keeping the ki/ki maps apart chose
-  reverse strength 360 and dose 0.55; the ki/+ nasal gap then matches the data (0.20; data 0.18), but the WT map is
-  worse and the collapse point too late (0.90; data 0.76).
 - `docs/RESEARCH_PROTOCOL.md`: draft research protocol for simulation studies, for the maintainer to approve.
 - `refine_by_activity`: optional `waves.radius` (wave domains). Knock-in example `--refine baseline|activity` (broad
   projection, then local waves, STDP and competitive elimination). Pre-registered test

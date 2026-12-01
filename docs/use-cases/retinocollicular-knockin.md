@@ -269,22 +269,8 @@ two maps in nasal retina is not explained by the dose: it grows with it. So the 
 the collapse point is set by an uncertain measured value, while the nasal over-separation needs a mechanism, and
 reverse signalling is the one that narrowed it.
 
-## Fitting plan 2: measured retinal ephrin-A and the knock-in dose (pre-registered, 2026-11-30)
-Plan and full tables: {doc}`../hypotheses/2026-11-29-retinocollicular-fit-plan-2`. Retinal ephrin-A now has the
-shape measured by qPCR (eLife 2020;9:e59754, `--elife`), and the reverse strength alpha_R and the knock-in dose D_R are
-fitted on WT and ki/ki, with the constraint that no ki/ki pair merges. Only alpha_R 360 meets it; the rule chose
-alpha_R 360, D_R 0.55. On new seeds 20–29:
-- **The ki/+ nasal gap matches the data** (0.20; data 0.18; published parameters 0.45), and the ki/ki maps never
-  merge.
-- **But the WT map is worse** (RMSE 0.166 against 0.103), the ki/+ collapse point comes too late (0.90; data 0.76),
-  and the ki/+ RMSE is the worst of the series (0.187).
-- Reading: in this model, keeping the two ki/ki maps apart at the anterior colliculus needs a reverse term so strong
-  that it bends the WT map. No tested setting gets all four features right together, which points to a missing
-  process rather than a wrong value (an interpretation, not tested).
-
 ## Limits and next steps
-- Reverse signalling (above) reduces the over-separation, and at strength 360 removes it, but never together with the
-  collapse point and the WT map. Neither does
+- Reverse signalling (above) reduces the over-separation but does not give the collapse point. Neither does
   activity-dependent refinement as implemented (reweighting of existing synapses after a broad projection). A
   mechanism that moves terminals, for example an energy-based placement with a correlation term, is the next
   candidate.
