@@ -497,3 +497,42 @@ def test_meg_v1_laminar_example_sphere():
     p = r["patches"][0]
     assert 5 < p["peak_moment_nAm"] < 20 and len(p["csd"]) == m.TICKS
     assert m.summary(m.run("sphere")) == s
+
+
+def _fake_neuron(path, depth_um, apical_um, basal_um=150.0):
+    """A pyramidal-like SWC: soma, an apical dendrite towards -y (the slice's pia side) with an oblique branch, and a
+    basal dendrite."""
+    rows = [(1, 1, 0.0, 0.0, 0.0, 8.0, -1)]
+    k = 1
+    for i in range(1, 41):
+        k += 1
+        rows.append((k, 4, 0.0, -apical_um * i / 40, 0.0, 1.5, k - 1))
+    branch = k - 20
+    for i in range(1, 11):
+        k += 1
+        rows.append((k, 4, 8.0 * i, rows[branch - 1][3] - 2.0 * i, 0.0, 0.8, branch if i == 1 else k - 1))
+    for i in range(1, 16):
+        k += 1
+        rows.append((k, 3, 3.0 * i, basal_um * i / 15, 0.0, 0.8, 1 if i == 1 else k - 1))
+    Path(path).write_text("\n".join(" ".join(str(v) for v in r) for r in rows))
+
+
+def test_meg_human_neurons_example_on_synthetic_cells(tmp_path):
+    """The analysis runs on SWC files in the Allen layout (no download): per-class table and population; apical input
+    to a deep cell has its current centre between the synapses and the soma, below the input lamina."""
+    sys.path.insert(0, str(ROOT / "examples"))
+    import meg_human_neurons as m
+    (tmp_path / "swc").mkdir()
+    meta = []
+    for i, (layer, nd, ap) in enumerate([("3", 0.2, 500), ("3", 0.3, 700), ("3", 0.25, 600), ("5", 0.6, 1500),
+                                         ("5", 0.65, 1600), ("5", 0.55, 1400)]):
+        _fake_neuron(tmp_path / "swc" / f"{i}.swc", nd, ap)
+        meta.append(dict(specimen__id=i, structure__layer=layer, tag__dendrite_type="spiny", csl__normalized_depth=nd,
+                         structure__acronym="MTG", donor__id=0))
+    (tmp_path / "cells.json").write_text(json.dumps(meta))
+    r = m.run(tmp_path, variants=False)
+    tab = r["variants"]["reference"]["classes"]
+    l5 = tab["V"]["II/III"]
+    assert l5["n"] == 3 and l5["p_median_nAm_per_mA"] < 0
+    assert l5["centre_median"] > 0.38                                  # below lamina II/III: between input and soma
+    assert set(r["variants"]["reference"]["population"]) == {"L4 pyramidal-like", "L4 closed field"}

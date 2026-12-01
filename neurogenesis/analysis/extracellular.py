@@ -382,3 +382,90 @@ def depth_log_evidence(data, patch_fields, noise_var: float):
     out = -0.5 * T * (S * np.log(2 * np.pi * noise_var) + np.log1p(lam * a / noise_var))
     out -= 0.5 * (quad - lam / (noise_var * (noise_var + lam * a)) * ((g @ y) ** 2).sum(1))
     return out
+
+
+def tree_membrane_area(xyz_m, radius_m, parent, spine_factor=1.0):
+    """(n,) membrane area (m²) owned by each node of a tree: half of each adjacent frustum's lateral area (2 pi a l,
+    a the mean radius) times `spine_factor` (scalar or per node, applied by the child node), plus a sphere of its radius
+    at each root (soma). Synapses spread evenly over membrane go to nodes in proportion to it."""
+    pos = np.asarray(xyz_m, np.float64).reshape(-1, 3)
+    rad = np.asarray(radius_m, np.float64).reshape(-1)
+    par = np.asarray(parent, np.int64).reshape(-1)
+    n = len(pos)
+    child = np.flatnonzero(par >= 0)
+    p = par[child]
+    length = np.linalg.norm(pos[child] - pos[p], axis=1)
+    a = 0.5 * (rad[child] + rad[p])
+    sf = np.broadcast_to(np.asarray(spine_factor, np.float64), (n,))
+    area = 2 * np.pi * a * length * sf[child]
+    out = np.zeros(n)
+    np.add.at(out, child, 0.5 * area)
+    np.add.at(out, p, 0.5 * area)
+    roots = np.flatnonzero(par < 0)
+    out[roots] += 4 * np.pi * rad[roots] ** 2
+    return out
+
+
+def tree_currents(xyz_m, radius_m, parent, inputs, rm: float = 3.89, ri: float = 2.03, cm: float = 0.005,
+                  freq_hz: float = 0.0, spine_factor=1.0):
+    """Currents of a passive neuron with a reconstructed dendritic tree (e.g. `neurogenesis.arbors.read_swc`, axon
+    removed) for K input patterns.
+
+    xyz_m (n, 3), radius_m (n,): node positions and radii (m); parent (n,): parent node index (-1 for the root, the
+    soma; parent[i] < i not required). Each node except the root ends a frustum from its parent (axial conductance
+    pi a² / (ri l), membrane area 2 pi a l times `spine_factor`, scalar or per node, half to each end); the root adds a
+    sphere of its radius. inputs (n, K): inward current (A) injected at each node for each pattern. Membrane: specific
+    resistance `rm` (ohm·m²; 3.89 = 38 907 ohm·cm²), axial resistivity `ri` (ohm·m; 2.03 = 203 ohm·cm), capacitance
+    `cm` (F/m²; 0.005 = 0.5 µF/cm²): human layer 2/3 pyramidal cells (Eyal et al. 2016, eLife 5:e16553). At `freq_hz`
+    > 0 the results are complex. Sparse LU of the tree: O(n) per pattern.
+
+    Returns dict: seg_mid (n - roots, 3) segment midpoints; seg_moment (K, n - roots, 3) primary current dipole of
+    each segment (A·m), the sources of the magnetic field; dipole (K, 3) their sum; node_currents (K, n)
+    transmembrane currents (A, outward positive, inputs included, summing to 0), the sources of the LFP."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import splu
+    pos = np.asarray(xyz_m, np.float64).reshape(-1, 3)
+    rad = np.asarray(radius_m, np.float64).reshape(-1)
+    par = np.asarray(parent, np.int64).reshape(-1)
+    inp = np.asarray(inputs, np.float64).reshape(len(pos), -1)
+    n = len(pos)
+    child = np.flatnonzero(par >= 0)
+    p = par[child]
+    seg = pos[child] - pos[p]
+    length = np.maximum(np.linalg.norm(seg, axis=1), 1e-9)
+    a = np.maximum(0.5 * (rad[child] + rad[p]), 1e-8)
+    g = np.pi * a ** 2 / (ri * length)
+    node_area = tree_membrane_area(pos, rad, par, spine_factor)
+    jw = 1j * 2 * np.pi * freq_hz if freq_hz else 0.0
+    y = node_area * (1.0 / rm + jw * cm)
+    rows = np.concatenate([child, p, child, p, np.arange(n)])
+    cols = np.concatenate([child, p, p, child, np.arange(n)])
+    vals = np.concatenate([g, g, -g, -g, np.zeros(n)]).astype(complex if freq_hz else float)
+    vals[-n:] = y
+    mat = coo_matrix((vals, (rows, cols)), shape=(n, n)).tocsc()
+    v = splu(mat).solve(inp.astype(mat.dtype))                       # (n, K)
+    i_ax = g[:, None] * (v[p] - v[child])                              # parent -> child, (n_seg, K)
+    seg_moment = i_ax.T[:, :, None] * seg[None]                        # (K, n_seg, 3)
+    node = (y[:, None] * v - inp).T
+    return dict(seg_mid=0.5 * (pos[child] + pos[p]), seg_moment=seg_moment, dipole=seg_moment.sum(1),
+                node_currents=node)
+
+
+def csd_current_centre(csd, z_m, dz_m: float = None):
+    """Dipole moment per unit area and centre of the primary current from a laminar current source density profile.
+    csd: (T, C) outward transmembrane current density (A/m³; sinks negative, as from `standard_csd` up to its sign
+    convention) at positions z_m (C,) along the column axis. For any neuron (any tree), the axial dipole is
+    p = sum_n s_n z_n and its first moment m1 = sum_n s_n z_n² / 2 (s_n the transmembrane currents, summing to zero),
+    so the centre of the primary current, the depth laminar MEG reports, is m1 / p (see `tree_currents`). Applied to
+    a column-averaged CSD this gives, per unit cortical area, p (A/m) and the centre (m), without any cell model.
+    Returns dict(p (T,), centre (T,), nan where p = 0)."""
+    s = np.asarray(csd, np.float64)
+    z = np.asarray(z_m, np.float64)
+    if s.ndim == 1:
+        s = s[None]
+    dz = dz_m if dz_m is not None else (np.abs(np.diff(z)).mean() if len(z) > 1 else 1.0)
+    p = (s * z).sum(1) * dz
+    m1 = (s * z ** 2).sum(1) * dz / 2
+    with np.errstate(invalid="ignore", divide="ignore"):
+        centre = np.where(p != 0, m1 / p, np.nan)
+    return dict(p=p, centre=centre)

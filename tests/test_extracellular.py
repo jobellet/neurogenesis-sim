@@ -217,3 +217,59 @@ def test_depth_log_evidence_picks_the_generating_surface():
         assert int(np.argmax(ev)) == k
     ev0 = ex.depth_log_evidence(rng.normal(size=(S, T)) * 0.5, g, 0.25)
     assert ev0.max() - ev0.min() < 3
+
+
+def test_tree_currents_matches_ball_and_stick():
+    """A uniform cylinder on a spherical soma, solved as a reconstructed tree, gives the dipole of `cable_dipole` with
+    the matching space constant lam = sqrt(rm a / (2 ri)) and soma ratio (soma conductance / 1 over (r_a lam))."""
+    rm, ri, a, rs, length, n = 3.89, 2.03, 1e-6, 10e-6, 1e-3, 400
+    xyz = np.zeros((n + 2, 3))                        # soma node, then the dendrite starting 1 nm away
+    xyz[1:, 2] = np.linspace(1e-9, length, n + 1)
+    rad = np.full(n + 2, a)
+    par = np.arange(-1, n + 1)
+    k = [1 + int(0.3 * n), 1 + int(0.7 * n), n + 1]
+    inp = np.zeros((n + 2, len(k)))
+    inp[k, np.arange(len(k))] = 1.0
+    lam = np.sqrt(rm * a / (2 * ri))
+    g_inf = np.pi * a ** 2 / (ri * lam)
+    soma_area = 4 * np.pi * rs ** 2
+    rad[0] = rs
+    r = ex.tree_currents(xyz, rad, par, inp, rm=rm, ri=ri)
+    soma_ratio = (ex.tree_membrane_area(xyz, rad, par)[0] / rm) / g_inf
+    m0, _ = ex.cable_dipole(xyz[k, 2], length, lam, soma_ratio=soma_ratio, n_seg=n)
+    assert soma_ratio == pytest.approx((soma_area / rm) / g_inf, rel=1e-3)
+    np.testing.assert_allclose(r["dipole"][:, 2], m0, rtol=2e-3, atol=1e-3 * np.abs(m0).max())
+    np.testing.assert_allclose(r["node_currents"].sum(1), 0, atol=1e-6)        # of a 1 A input
+    np.testing.assert_allclose((r["node_currents"][:, :, None] * xyz[None]).sum(1), r["dipole"], atol=1e-9)
+
+
+def test_tree_membrane_area_cylinder_and_soma():
+    xyz = np.zeros((3, 3))
+    xyz[:, 2] = [0, 1e-4, 2e-4]
+    area = ex.tree_membrane_area(xyz, [5e-6, 1e-6, 1e-6], [-1, 0, 1], spine_factor=2.0)
+    first = 2 * np.pi * 3e-6 * 1e-4 * 2
+    second = 2 * np.pi * 1e-6 * 1e-4 * 2
+    np.testing.assert_allclose(area, [first / 2 + 4 * np.pi * 25e-12, first / 2 + second / 2, second / 2])
+
+
+def test_csd_moments_give_the_current_centre_of_any_tree():
+    """For a random branched tree, the dipole and first moment along any axis follow exactly from the transmembrane
+    currents (sum s z, sum s z² / 2): the depth laminar MEG reports can be read from a CSD profile."""
+    rng = np.random.default_rng(7)
+    n = 300
+    par = np.concatenate([[-1], [rng.integers(0, i) for i in range(1, n)]])
+    xyz = np.zeros((n, 3))
+    for i in range(1, n):
+        xyz[i] = xyz[par[i]] + rng.normal(size=3) * 20e-6
+    rad = np.full(n, 0.8e-6)
+    rad[0] = 8e-6
+    inp = np.zeros((n, 3))
+    inp[rng.integers(1, n, 3), np.arange(3)] = 1.0
+    r = ex.tree_currents(xyz, rad, par, inp)
+    for axis in range(3):
+        z = xyz[:, axis]
+        m1 = (r["seg_moment"][:, :, axis] * r["seg_mid"][None, :, axis]).sum(1)
+        np.testing.assert_allclose((r["node_currents"] * z).sum(1), r["dipole"][:, axis], atol=1e-12)
+        np.testing.assert_allclose((r["node_currents"] * z ** 2).sum(1) / 2, m1, atol=1e-15)
+        c = ex.csd_current_centre(r["node_currents"], z, dz_m=1.0)
+        np.testing.assert_allclose(c["centre"], m1 / r["dipole"][:, axis], rtol=1e-9)

@@ -819,7 +819,7 @@ cancellation over folded sheets, then laminar LFP / CSD and EEG. Analysis only (
 realistic head models (BEM through MNE-Python) as an optional extra.
 - **Status:** partial: `neurogenesis.analysis.extracellular` (ball-and-stick cells with basal dendrites, segment and
   node currents, synaptic dipoles over time, spherical-head MEG, realistic heads through MNE-Python, laminar LFP and
-  CSD, depth log evidence, cancellation index, sensor caps); examples `meg_v1_laminar.py` (fsaverage V1, BEM),
+  CSD, depth log evidence, cancellation index, sensor caps); examples `meg_human_neurons.py` (156 reconstructed human neurons, passive tree currents, the CSD identity), `meg_v1_laminar.py` (fsaverage V1, BEM),
   `meg_laminar_depth.py` and `meg_folded_sheet.py` (use case `docs/use-cases/meg-from-circuits.md`). Not done: EEG,
   dipoles from grown arbors (N-phase morphologies), spiking networks instead of mean-field rates, fitting a column to
   laminar recordings, the published inversion software (laMEG).

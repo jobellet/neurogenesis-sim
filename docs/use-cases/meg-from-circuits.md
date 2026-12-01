@@ -1,8 +1,8 @@
 # Expected MEG of circuits: laminar depth and folded sheets
 
-**Status: tools, a V1 study with a laminar ground truth in a realistic head, and two simpler examples (2026-12-01).**
-`neurogenesis.analysis.extracellular`, `examples/meg_v1_laminar.py`, `examples/meg_laminar_depth.py`,
-`examples/meg_folded_sheet.py`. Parameters are stated in the examples; nothing is fitted to recordings yet.
+**Status (2026-12-01):** tools, the human-neuron study {doc}`meg-laminar-human-neurons`, and three simpler examples
+(`examples/meg_v1_laminar.py`, `examples/meg_laminar_depth.py`, `examples/meg_folded_sheet.py`). Nothing is fitted to
+recordings yet.
 
 ## Why
 MEG and EEG see the summed primary currents of many aligned neurons; invasive laminar recordings see the same currents
@@ -79,59 +79,11 @@ Cerebellar MEG (Roos et al.; Lin et al.; West et al.):
 - `depth_log_evidence`: the depth comparison of Bonaiuto et al. (2018) and Szul et al. (2026), one patch per depth
   surface, compared by the exact log evidence of the linear Gaussian model.
 
-## V1 laminar study with a known ground truth
-`examples/meg_v1_laminar.py`, results in `meg-v1-laminar-results.json`, figures below.
-
-**Set-up.** A canonical V1 laminar sequence (thalamus to layer IV from 35–40 ms, layer IV to layers II/III, layers II/III
-to layer 5, layer 6, feedback to layer I from 70 ms, perisomatic inhibition) drives four cell classes (layer 2/3, 5 and
-6 pyramidal cells with apical and basal dendrites; layer IV stellate cells, closed field), each spread over 5 soma
-depths in its layer, in V1 columns of the fsaverage brain along the white-to-pial link vectors. Currents are scaled so
-the patch peaks at 0.5 nA·m/mm², the middle of the values measured in human neocortex (0.16–0.77; Murakami & Okada
-2015, NeuroImage 111:49): 10 nA·m in a 5 mm patch, as in the simulations of Szul et al. The MEG field (275 point
-magnetometers 20 mm above the scalp, fsaverage 3-layer BEM through MNE-Python) is computed from every dendritic
-segment; a laminar probe through the column gives the LFP (400–640 µV) and CSD. The depth comparison uses 11 surfaces,
-the true patch extent, the true orientation and the same head model, conditions favourable to the method. Five V1
-columns chosen by the anatomical suitability score of Szul et al. (thickness, deep–superficial lead-field difference,
-alignment, distance). SNR is that of the averaged response (the threshold of Szul et al., −20 dB per trial with about
-500 trials, corresponds to about +7 dB).
-
-**Results** (laminar family chosen when it beats the next family by more than 3 in mean log evidence per lamina):
-
-| | true synaptic input | MEG, no noise and 20 dB (5 of 5 columns) | MEG, 10 dB |
-|---|---|---|---|
-| base | granular from 35 ms, supragranular from 60 ms | infragranular 35–55 ms, **granular 55–70 ms**, supragranular from 65–90 ms | granular 60–75 ms, then supragranular (5 of 5 columns) |
-| thalamic input also on layer 3B pyramidal cells | granular from 40 ms, supragranular from 60 ms | supragranular 40–55 ms, infragranular (4 of 5), **granular 55–70 ms**, supragranular from 65–85 ms | supragranular, granular 70–75 ms, supragranular (4 of 5) |
-
-At 0 dB the comparison decides nothing in 4 of 5 columns. Without noise, the family chosen by MEG equals that of the
-centre of the primary current in 79–93 % of windows, and that of the layer receiving most synaptic current in 64–85 %.
-
-- **The MEG "granular" phase comes 20–30 ms after the layer IV input**, in every column and both variants. It is the
-  current of layer II/III inputs onto the apical dendrites of layer 5 cells, whose centre lies in layer IV. At 10 dB
-  the comparison shows exactly the sequence reported in human V1 (granular, then supragranular at the peak), but here
-  the true layer IV input started 25–35 ms earlier.
-- **The real layer IV input is read as infragranular or supragranular**, never granular, depending on which cells
-  receive it (layer 6 apical dendrites or layer 3B basal dendrites): the stellate cells that receive most of it make
-  no dipole.
-- **Layer I input is mostly read as layer II/III**: after 95 ms, when layer I receives most synaptic current, the
-  best lamina (no noise, decided windows) is II/III in 108 of 135 windows and I in 27.
-
-So the laminar sequence reported by Szul et al. is what this circuit produces, but not for the reason given: it does
-not show when thalamic input reaches layer IV. The method recovers the centre of the primary current well; the
-step from that centre to a lamina of input needs a circuit model.
-
-![V1, base](../_static/media/meg-v1-laminar-base.png)
-
-*Base model, first column: CSD on a laminar probe (red: sinks), MEG depth evidence over time (no noise; white lines:
-laminar boundaries), MEG RMS over sensors.*
-
-![V1, thalamic input on layer 3B pyramidal cells](../_static/media/meg-v1-laminar-lgn-on-pyramids.png)
-
-*Variant with thalamic input on the basal dendrites of the deepest layer 2/3 cells.*
-
-**Limits of this study.** Passive ball-and-stick cells; current-based synapses; mean-field (trial-averaged) rates
-instead of a simulated network; synapse sites, counts and timing chosen from the literature, not fitted; the model's
-CSD lacks the strong early layer IVC sink of macaque V1 recordings (Schroeder et al. 1998), so thalamic input to
-pyramidal dendrites is probably underestimated. The fsaverage brain is an average, smoother than a single brain.
+## Laminar MEG with real human neurons
+The main study is {doc}`meg-laminar-human-neurons`: 156 reconstructed human neurons, a realistic head and four
+controls. It shows that laminar MEG reports the centre of the current inside neurons, not the layer receiving input.
+(An earlier version with ball-and-stick cells and macaque timing, `examples/meg_v1_laminar.py`, is kept as an example
+of the tools; its timing should not be compared with human data.)
 
 ## First results (exploratory)
 **Laminar depth** (`examples/meg_laminar_depth.py`, results in `meg-laminar-depth-results.json`). A 5 mm column patch

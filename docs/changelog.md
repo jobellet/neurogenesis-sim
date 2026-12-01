@@ -1,12 +1,17 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- J14, what laminar MEG measures (`examples/meg_human_neurons.py`, `docs/use-cases/meg-laminar-human-neurons.md`):
+  `tree_currents` and `tree_membrane_area` (passive currents of reconstructed dendritic trees), `csd_current_centre`
+  (the depth laminar MEG reports, from a CSD profile; exact for any tree). On 156 human neurons (Allen Cell Types
+  Database, by manifest) in a realistic head, the published depth comparison reports the centre of the intracellular
+  current (median 47 µm away at 20 dB) and the lamina of the input in only 42 % of cases; four controls (the method
+  on its own model, whole-tree versus centre fields, membrane variations, the CSD identity).
 - J14, V1 laminar MEG with a known ground truth (`examples/meg_v1_laminar.py`, `docs/use-cases/meg-from-circuits.md`):
   `cable_currents` (segment primary currents and node transmembrane currents, optional basal dendrite),
   `point_source_potential`, `standard_csd`, `mne_lead_field` (realistic heads through MNE-Python, optional extra
-  `meg`; equal to `sphere_lead_field` on a sphere) and `depth_log_evidence`. On fsaverage V1 with a 3-layer BEM, the
-  MEG depth comparison reports granular then supragranular evidence, as in human V1, but its granular phase comes
-  20–30 ms after the layer IV input, from layer II/III inputs onto layer 5 dendrites.
+  `meg`; equal to `sphere_lead_field` on a sphere) and `depth_log_evidence`; ball-and-stick cells with macaque-like
+  timing, an example of the tools (its timing is not comparable with human data).
 - `neurogenesis.analysis.extracellular` (J14): current dipoles of synaptic currents along passive ball-and-stick
   dendrites (`cable_dipole`), per-cell dipoles over time from spikes (`synaptic_dipoles`), the MEG field in a
   spherical head (`sphere_lead_field`, `sphere_meg`, Sarvas 1987), the cancellation index (`cancellation_index`) and
