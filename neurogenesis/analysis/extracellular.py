@@ -460,7 +460,12 @@ def csd_current_centre(csd, z_m, dz_m: float = None):
     a column-averaged CSD this gives, per unit cortical area, p (A/m) and the centre (m), without any cell model.
     The identity needs every source and sink of the column on the probe: `balance` = abs(sum CSD) / sum abs(CSD) (0 when the
     currents on the probe sum to zero); with a large balance the centre depends on the origin of z and is not valid.
-    Returns dict(p (T,), centre (T,), balance (T,); nan where undefined)."""
+    The centre is meaningful only when the currents form one dominant dipole: `coherence` = abs(p) / sum_n abs(s_n) abs(z_n - z̄)
+    (z̄ the |s|-weighted mean position) is 1 for a single sink-source pair and near 0 when opposite dipoles cancel
+    (then MEG sees little, and the centre can fall outside the column). Unlike p and the centre, coherence depends
+    on fine-scale structure: compute it on a profile smoothed to the probe's real spatial resolution, and report how
+    it changes with that choice.
+    Returns dict(p (T,), centre (T,), balance (T,), coherence (T,); nan where undefined)."""
     s = np.asarray(csd, np.float64)
     z = np.asarray(z_m, np.float64)
     if s.ndim == 1:
@@ -472,4 +477,7 @@ def csd_current_centre(csd, z_m, dz_m: float = None):
         centre = np.where(p != 0, m1 / p, np.nan)
         tot = np.abs(s).sum(1)
         balance = np.where(tot > 0, np.abs(s.sum(1)) / tot, np.nan)
-    return dict(p=p, centre=centre, balance=balance)
+        zbar = (np.abs(s) * z).sum(1) / tot
+        spread = (np.abs(s) * np.abs(z[None] - zbar[:, None])).sum(1) * dz
+        coherence = np.where(spread > 0, np.abs(p) / spread, np.nan)
+    return dict(p=p, centre=centre, balance=balance, coherence=coherence)

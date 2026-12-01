@@ -276,3 +276,17 @@ def test_csd_moments_give_the_current_centre_of_any_tree():
         assert np.all(c["balance"] < 1e-9)                          # every source and sink present
     part = ex.csd_current_centre(r["node_currents"][:, : n // 2], xyz[: n // 2, 2], dz_m=1.0)
     assert np.nanmax(part["balance"]) > 1e-3                        # a truncated profile is flagged
+
+
+def test_csd_coherence_single_loop_and_cancelling_loops():
+    """One sink-source pair is a coherent dipole (coherence 1, centre midway); two opposite pairs cancel (coherence
+    near 0)."""
+    z = np.linspace(0, 1e-3, 101)
+    one = np.zeros(101)
+    one[20], one[60] = -1.0, 1.0
+    r = ex.csd_current_centre(one, z, dz_m=1.0)
+    assert r["coherence"][0] == pytest.approx(1.0) and r["centre"][0] == pytest.approx(z[40], rel=1e-9)
+    two = np.zeros(101)
+    two[20], two[40], two[60] = -1.0, 2.0, -1.0                     # sink, source, sink: a quadrupole
+    q = ex.csd_current_centre(two, z, dz_m=1.0)
+    assert q["coherence"][0] < 1e-9 and q["balance"][0] == pytest.approx(0.0)
