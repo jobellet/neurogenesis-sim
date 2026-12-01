@@ -34,8 +34,6 @@ request to Google's servers.
 | Dataset | Licence | Use |
 |---|---|---|
 | Allen Developing Mouse Brain Reference Atlas, P4 (`examples/datasets/allen-devmouse-p4.json`) | Allen Institute terms of use | relay shape in `examples/retinothalamic.py` |
-| RetinalMap, Hjorth et al. 2015, ModelDB 183251 (`examples/datasets/hjorth2015-retinalmap.json`) | GPL-2.0 | measured gradients and knock-in phenotypes read by `examples/retinocollicular_knockin.py` |
-| qPCR source data of eLife 2020;9:e59754, Figure 1 (`examples/datasets/elife2020-59754-fig1.json`) | CC BY 4.0 | measured retinal ephrin-A shapes, `examples/retinocollicular_knockin.py --elife` |
 | Allen Cell Types Database, human neuron reconstructions (`examples/datasets/allen-human-morphologies.json`) | Allen Institute Terms of Use | dendritic trees of human neurons for `examples/meg_human_neurons.py` |
 | fsaverage brain and BEM, through MNE-Python (`mne.datasets.fetch_fsaverage`) | FreeSurfer licence / MNE (BSD-3-Clause) | realistic head model for `examples/meg_human_neurons.py` |
 
