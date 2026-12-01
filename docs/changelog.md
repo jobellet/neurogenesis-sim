@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- `neurogenesis.analysis.extracellular` (J14): current dipoles of synaptic currents along passive ball-and-stick
+  dendrites (`cable_dipole`), per-cell dipoles over time from spikes (`synaptic_dipoles`), the MEG field in a
+  spherical head (`sphere_lead_field`, `sphere_meg`, Sarvas 1987), the cancellation index (`cancellation_index`) and
+  sensor caps (`cap_sensors`); known-answer tests in `tests/test_extracellular.py`. Exploratory examples
+  `meg_laminar_depth.py` and `meg_folded_sheet.py` check published claims on laminar and cerebellar MEG
+  (`docs/use-cases/meg-from-circuits.md`): in a ball-and-stick column, layer I input is placed in lamina II/III and
+  layer IV input is nearly silent; on a folded sheet, a microzone-shaped strip cancels as much as a uniform patch,
+  while a beam along a fold ranges from almost nothing to 1.4 times the flat-sheet field.
 - Docs: removed the "Open In Colab" badges from the tutorial and use-case pages. They pointed to `notebooks/*.ipynb`,
   which do not exist in the repository, so every badge was a broken link.
 - Fix: in streamed growth (`grow_axons_streaming`), `expression_gradient` normalised each gene (`normalize="minmax"`)

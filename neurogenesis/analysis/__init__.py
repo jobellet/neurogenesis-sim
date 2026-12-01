@@ -10,14 +10,16 @@ Layout (one module per kind of measure; add new measures to the matching module 
 - `geometry`: geometry of representations and connectivity (cross-validated PCA, participation ratio);
 - `connectome`: statistical connectome measures (degrees, reciprocity, distance and common-neighbour dependence,
   directed simplices);
-- `morphology`: arbor morphometry (morphometrics, Sholl profiles, TMD barcodes, persistence images).
+- `morphology`: arbor morphometry (morphometrics, Sholl profiles, TMD barcodes, persistence images);
+- `extracellular`: current dipoles of synaptic currents and their MEG field in a spherical head (cable dipoles,
+  Sarvas lead fields, cancellation index).
 
 Development lives in `neurogenesis.stages` / `neurogenesis.development`, simulation in `neurogenesis.spiking`
 (see docs/reference/layout.md).
 """
-from . import cells, connectome, criticality, geometry, morphology, structure
+from . import cells, connectome, criticality, extracellular, geometry, morphology, structure
 from .cells import fi_curve, spike_raster, step_convergence
 from .structure import connection_lengths, modularity, nearest_neighbour_regularity, within_group_fraction
 
-__all__ = ["cells", "connectome", "criticality", "geometry", "morphology", "structure", "fi_curve", "spike_raster", "step_convergence", "nearest_neighbour_regularity", "connection_lengths",
+__all__ = ["cells", "connectome", "criticality", "extracellular", "geometry", "morphology", "structure", "fi_curve", "spike_raster", "step_convergence", "nearest_neighbour_regularity", "connection_lengths",
            "within_group_fraction", "modularity"]

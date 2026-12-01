@@ -1,0 +1,1724 @@
+{
+ "geometry": {
+  "thickness_mm": 2.5,
+  "laminae": {
+   "I": [
+    0.0,
+    0.25
+   ],
+   "II/III": [
+    0.25,
+    1.0
+   ],
+   "IV": [
+    1.0,
+    1.35
+   ],
+   "V": [
+    1.35,
+    1.9
+   ],
+   "VI": [
+    1.9,
+    2.5
+   ]
+  },
+  "patch_diameter_mm": 5.0,
+  "patch_radius_from_centre_mm": 70.0,
+  "sensor_radius_mm": 115.0,
+  "n_sensors": 102,
+  "n_surfaces": 11
+ },
+ "cells": {
+  "L2/3 pyramidal": {
+   "soma_mm": 0.6,
+   "apical_mm": 0.55,
+   "lam_mm": 0.6,
+   "soma_ratio": 1.0
+  },
+  "L5 pyramidal": {
+   "soma_mm": 1.6,
+   "apical_mm": 1.5,
+   "lam_mm": 0.9,
+   "soma_ratio": 1.0
+  },
+  "L4 stellate": {
+   "soma_mm": 1.2,
+   "apical_mm": 0.0
+  }
+ },
+ "sweep": {
+  "soma_ratio": [
+   1.0,
+   3.0,
+   10.0
+  ],
+  "lam_scale": [
+   0.5,
+   1.0,
+   2.0
+  ]
+ },
+ "min_relative_moment": 0.2,
+ "cells_per_class": 400,
+ "synapses_per_cell": 20,
+ "seed": 0,
+ "runs": [
+  {
+   "soma_ratio": 1.0,
+   "lam_scale": 0.5,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.04267727227928557,
+     "moment_per_synapse_fAm": -2.667329517455348,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.013428783096364888,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.02924848918292068,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.49057986913826507,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.5,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 7.836039463272303e-06,
+     "relative_residual_by_surface": [
+      9.059170988221897e-05,
+      2.7781692635018595e-05,
+      7.836039463272303e-06,
+      3.074946481357428e-05,
+      9.651252210092868e-05,
+      0.00020511160554749229,
+      0.0003565289516455295,
+      0.0005507426404048904,
+      0.000787726596551458,
+      0.001067450590847604,
+      0.0013898802417089927
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.009647442752877792,
+     "moment_per_synapse_fAm": -0.6029651720548621,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0003784442721438784,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.010025887025021671,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 1.3391704000779816,
+     "current_centre_lamina": "IV",
+     "best_surface_depth_mm": 1.25,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 1.4962880579620196e-05,
+     "relative_residual_by_surface": [
+      0.0006263091805281467,
+      0.00041835009916658624,
+      0.00025322173063710673,
+      0.0001309403533395984,
+      5.151808507279778e-05,
+      1.4962880579620196e-05,
+      2.1278528693794648e-05,
+      7.046464924754517e-05,
+      0.00016251668990643266,
+      0.0002974259231024751,
+      0.00047517944324021173
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": 0.0038781177878577473,
+     "moment_per_synapse_fAm": 0.24238236174110922,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.0038781177878577473,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": -0.42753836004174156,
+     "current_centre_lamina": "I",
+     "best_surface_depth_mm": 0.0,
+     "best_surface_lamina": "I",
+     "best_relative_residual": 7.975910663096013e-05,
+     "relative_residual_by_surface": [
+      7.975910663096013e-05,
+      0.00017422265862375216,
+      0.0003116423268762543,
+      0.0004919894002559625,
+      0.0007152309839070446,
+      0.000981330005926168,
+      0.0012902452236961514,
+      0.0016419312300376017,
+      0.002036338459344599,
+      0.002473413193874619,
+      0.002953097570365928
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.020748693145996287,
+     "moment_per_synapse_fAm": 0.8645288810831787,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.006013622523159836,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.01473507062283645,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.9106745893754399,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 9.82026332132027e-06,
+     "relative_residual_by_surface": [
+      0.00029238226710295113,
+      0.00015749283409488533,
+      6.543309660694943e-05,
+      1.6208482022912143e-05,
+      9.82026332132027e-06,
+      4.62655587506994e-05,
+      0.00012553733111495582,
+      0.0002476243868291416,
+      0.0004125113749119938,
+      0.000620178786086472,
+      0.0008706029521629107
+     ],
+     "depth_defined": true
+    }
+   }
+  },
+  {
+   "soma_ratio": 1.0,
+   "lam_scale": 1.0,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.07391087017454478,
+     "moment_per_synapse_fAm": -4.619429385909049,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.021315088508512634,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.05259578166603215,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.6041342098079189,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.5,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.1653259201114797e-05,
+     "relative_residual_by_surface": [
+      0.00013336700067672838,
+      5.108050353898793e-05,
+      1.1653259201114797e-05,
+      1.5082875457505767e-05,
+      6.13627996160083e-05,
+      0.00015048231975744547,
+      0.00028242656561598825,
+      0.0004571765092406307,
+      0.0006747089656041873,
+      0.0009349965933308843,
+      0.0012380078957169446
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.02758332348519267,
+     "moment_per_synapse_fAm": -1.723957717824542,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.0026839139043107725,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.0248994095808819,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 1.0815451331229398,
+     "current_centre_lamina": "IV",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 1.220997418414539e-05,
+     "relative_residual_by_surface": [
+      0.00041119836197906287,
+      0.00024718312292943887,
+      0.00012600750475313117,
+      4.768125820839475e-05,
+      1.220997418414539e-05,
+      1.9595082536442332e-05,
+      6.983385053279299e-05,
+      0.00016291938106424803,
+      0.0002988406107915366,
+      0.0004775823083963914,
+      0.0006991250731126676
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": 0.0027687036319457366,
+     "moment_per_synapse_fAm": 0.17304397699660853,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.0027687036319457366,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": -1.9016118189808044,
+     "current_centre_lamina": "I",
+     "best_surface_depth_mm": 0.0,
+     "best_surface_lamina": "I",
+     "best_relative_residual": 0.00126445827447417,
+     "relative_residual_by_surface": [
+      0.00126445827447417,
+      0.001610845700611618,
+      0.002000158029571993,
+      0.0024323290422039326,
+      0.0029072883448477975,
+      0.0034249613836368855,
+      0.0039852694584968035,
+      0.004588129737003147,
+      0.0052334552682631675,
+      0.005921154996990487,
+      0.006651133777944516
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.026451214464849073,
+     "moment_per_synapse_fAm": 1.1021339360353781,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.005395034600643313,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.02105617986420576,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.9091876845781378,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 1.1093236703179718e-05,
+     "relative_residual_by_surface": [
+      0.0002924109394673531,
+      0.00015781374394109506,
+      6.605883563172488e-05,
+      1.7151593116345347e-05,
+      1.1093236703179718e-05,
+      4.788082813838997e-05,
+      0.00012750726992440828,
+      0.00024996130440986167,
+      0.00041522751281741906,
+      0.0006232863143806852,
+      0.0008741139657647071
+     ],
+     "depth_defined": true
+    }
+   }
+  },
+  {
+   "soma_ratio": 1.0,
+   "lam_scale": 2.0,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.10293458755039576,
+     "moment_per_synapse_fAm": -6.433411721899735,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.027489272407573827,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.07544531514282193,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.6784030485822381,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 9.72143410942197e-06,
+     "relative_residual_by_surface": [
+      0.00016621623898211818,
+      7.119533245306804e-05,
+      1.903056438297468e-05,
+      9.72143410942197e-06,
+      4.326328073092667e-05,
+      0.00011964728398886803,
+      0.00023886046476810847,
+      0.00040088568537652487,
+      0.0006057016497698359,
+      0.0008532829038928202,
+      0.0011435998363113634
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.04918673025835376,
+     "moment_per_synapse_fAm": -3.07417064114711,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.006587185747408811,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.04259954451094495,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 1.020092326129936,
+     "current_centre_lamina": "IV",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 9.537718431095444e-06,
+     "relative_residual_by_surface": [
+      0.0003665503588130876,
+      0.00021302849264246768,
+      0.00010234766263708245,
+      3.451606049608233e-05,
+      9.537718431095444e-06,
+      2.7412508311934026e-05,
+      8.81361404215759e-05,
+      0.00019170016198043213,
+      0.00033809195560618544,
+      0.0005272947378803445,
+      0.0007592875581961028
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": -0.005110493655891505,
+     "moment_per_synapse_fAm": -0.31940585349321904,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.005110493655891505,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 2.8928137314269593,
+     "current_centre_lamina": "VI",
+     "best_surface_depth_mm": 2.5,
+     "best_surface_lamina": "VI",
+     "best_relative_residual": 6.578939815885836e-05,
+     "relative_residual_by_surface": [
+      0.002877039052151255,
+      0.0024038208477231435,
+      0.001973160723881012,
+      0.001585114372868842,
+      0.0012397333840647663,
+      0.0009370652335590742,
+      0.0006771532732724242,
+      0.0004600367197732333,
+      0.0002857506429599608,
+      0.00015432595477973896,
+      6.578939815885836e-05
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.0224406479713966,
+     "moment_per_synapse_fAm": 0.9350269988081916,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0027616336667871423,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.019679014304609457,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.9186309389280345,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 1.1826745329672797e-05,
+     "relative_residual_by_surface": [
+      0.000299445659976793,
+      0.00016325741335166145,
+      6.992179889455848e-05,
+      1.9444426700133857e-05,
+      1.1826745329672797e-05,
+      4.706604149139745e-05,
+      0.00012515543933306017,
+      0.0002460838995068258,
+      0.0004098362181726922,
+      0.0006163930261115048,
+      0.0008657307881220439
+     ],
+     "depth_defined": false
+    }
+   }
+  },
+  {
+   "soma_ratio": 3.0,
+   "lam_scale": 0.5,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.044723046636495,
+     "moment_per_synapse_fAm": -2.7951904147809374,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.014866322521698682,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.029856724114796316,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.49887085774049117,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.5,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 7.576979678997779e-06,
+     "relative_residual_by_surface": [
+      9.317698053420674e-05,
+      2.8946381316345467e-05,
+      7.576979678997779e-06,
+      2.9063702555494927e-05,
+      9.339731674989388e-05,
+      0.00020056443072817326,
+      0.00035054749603311393,
+      0.0005433248084831936,
+      0.0007788705093219466,
+      0.001057154586488872,
+      0.0013781428761862264
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.01349718518923967,
+     "moment_per_synapse_fAm": -0.8435740743274793,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.0022920220829986725,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.011205163106240996,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 1.1508761956720024,
+     "current_centre_lamina": "IV",
+     "best_surface_depth_mm": 1.25,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 1.2208666686711819e-05,
+     "relative_residual_by_surface": [
+      0.0004633998594168114,
+      0.0002874954301597654,
+      0.00015441465295757057,
+      6.416904919795607e-05,
+      1.6765984402061608e-05,
+      1.2208666686711819e-05,
+      5.049614483137271e-05,
+      0.00013162330610979806,
+      0.00025558087405267186,
+      0.0004223554063124894,
+      0.0006319292928053834
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": 0.0005056993712210413,
+     "moment_per_synapse_fAm": 0.031606210701315085,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.0005056993712210413,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": -11.492448576687151,
+     "current_centre_lamina": "I",
+     "best_surface_depth_mm": 0.0,
+     "best_surface_lamina": "I",
+     "best_relative_residual": 0.04336511119075825,
+     "relative_residual_by_surface": [
+      0.04336511119075825,
+      0.04526421099911599,
+      0.04720306100148804,
+      0.04918136305469653,
+      0.05119881554578183,
+      0.053255113453862676,
+      0.05534994841177113,
+      0.05748300876761551,
+      0.059653979646425916,
+      0.06186254301203679,
+      0.06410837772936034
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.009551943595150478,
+     "moment_per_synapse_fAm": 0.3979976497979366,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.002331164658213986,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.0072207789369364925,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.8415577824583008,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.0670377852860314e-05,
+     "relative_residual_by_surface": [
+      0.00025131856285561254,
+      0.00012826024225336542,
+      4.8042958364998226e-05,
+      1.0670377852860314e-05,
+      1.6142010331454515e-05,
+      6.44532084091044e-05,
+      0.00015559516734248323,
+      0.00028955492446415185,
+      0.0004663153585494821,
+      0.0006858551892941092,
+      0.0009481489770764625
+     ],
+     "depth_defined": false
+    }
+   }
+  },
+  {
+   "soma_ratio": 3.0,
+   "lam_scale": 1.0,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.08158651666650735,
+     "moment_per_synapse_fAm": -5.099157291656709,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.0245747904617261,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.057011726204781246,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.6259557888618562,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.2865900536811298e-05,
+     "relative_residual_by_surface": [
+      0.00014239145603074386,
+      5.6361266606458086e-05,
+      1.3186693034994022e-05,
+      1.2865900536811298e-05,
+      5.5392894760570805e-05,
+      0.00014075752292651674,
+      0.00026894547458979957,
+      0.00043993828218399667,
+      0.0006537133215112614,
+      0.0009102438123502059,
+      0.0012094988193559271
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.03680189671395254,
+     "moment_per_synapse_fAm": -2.3001185446220336,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.006584749841165251,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.030217146872787287,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 1.0203349012893732,
+     "current_centre_lamina": "IV",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 8.886578229501516e-06,
+     "relative_residual_by_surface": [
+      0.0003661737845210235,
+      0.00021259218231715074,
+      0.00010184567167298871,
+      3.394245529400798e-05,
+      8.886578229501516e-06,
+      2.667792700600758e-05,
+      8.73122283693912e-05,
+      0.00019078104779563448,
+      0.00033707178793666094,
+      0.0005261676871723773,
+      0.0007580478184435668
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": -0.005210957342524251,
+     "moment_per_synapse_fAm": -0.3256848339077657,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.005210957342524251,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 2.759169143927448,
+     "current_centre_lamina": "VI",
+     "best_surface_depth_mm": 2.5,
+     "best_surface_lamina": "VI",
+     "best_relative_residual": 3.587636150202336e-05,
+     "relative_residual_by_surface": [
+      0.002618781464390352,
+      0.0021683079928137483,
+      0.0017604215714990378,
+      0.0013951745152392344,
+      0.0010726150298106909,
+      0.000792787202232793,
+      0.0005557309905734216,
+      0.00036148221345920815,
+      0.00021007253945636188,
+      0.00010152947649351586,
+      3.587636150202336e-05
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.010615815564368561,
+     "moment_per_synapse_fAm": 0.4423256485153567,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.001012394593863623,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.009603420970504938,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.859286170958478,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.4149513326725542e-05,
+     "relative_residual_by_surface": [
+      0.00026370709997517307,
+      0.00013765951776720977,
+      5.4472288481137005e-05,
+      1.4149513326725542e-05,
+      1.6691130358634945e-05,
+      6.209291446797041e-05,
+      0.0001503464769881678,
+      0.0002814392650752081,
+      0.0004553545610283813,
+      0.0006720714817226225,
+      0.0009315649783268061
+     ],
+     "depth_defined": false
+    }
+   }
+  },
+  {
+   "soma_ratio": 3.0,
+   "lam_scale": 2.0,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.11552027637560602,
+     "moment_per_synapse_fAm": -7.220017273475377,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.030924288093637804,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.08459598828196822,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.7049427817220466,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 8.618984382655685e-06,
+     "relative_residual_by_surface": [
+      0.00017877421359179711,
+      7.920199257085053e-05,
+      2.2483524180174402e-05,
+      8.618984382655685e-06,
+      3.760438937588598e-05,
+      0.00010943159633691274,
+      0.00022408830378478894,
+      0.00038155805172112797,
+      0.0005818202217150536,
+      0.0008248500371036513,
+      0.0011106185634823774
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.06238874113746599,
+     "moment_per_synapse_fAm": -3.899296321091624,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.010187455268140397,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.05220128586932559,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.9993687090559845,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 8.975514080064245e-06,
+     "relative_residual_by_surface": [
+      0.0003518724941158668,
+      0.00020188254587465956,
+      9.473198131418322e-05,
+      3.042846781612414e-05,
+      8.975514080064245e-06,
+      3.0372469370294537e-05,
+      9.461452237213604e-05,
+      0.00020169269981781338,
+      0.00035159386504818324,
+      0.0005443007166814737,
+      0.0007797917875636369
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": -0.015950025746038474,
+     "moment_per_synapse_fAm": -0.9968766091274046,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.015950025746038474,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 1.6820604134361063,
+     "current_centre_lamina": "V",
+     "best_surface_depth_mm": 1.75,
+     "best_surface_lamina": "V",
+     "best_relative_residual": 1.3341003928012388e-05,
+     "relative_residual_by_surface": [
+      0.0009812821524191346,
+      0.0007145661764979753,
+      0.0004906283279128935,
+      0.00030949361530170416,
+      0.00017118289866973731,
+      7.57128851727854e-05,
+      2.3096124487382287e-05,
+      1.3341003928012388e-05,
+      4.645174347728271e-05,
+      0.00012242839090027583,
+      0.00024126681711795147
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.00644751573456069,
+     "moment_per_synapse_fAm": 0.26864648894002874,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.0009598338133599396,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.00740734954792063,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.8410645828255893,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.815908854681252e-05,
+     "relative_residual_by_surface": [
+      0.0002581549968653466,
+      0.00013526096180203244,
+      5.526112014626808e-05,
+      1.815908854681252e-05,
+      2.3954310448823923e-05,
+      7.264205624469479e-05,
+      0.00016421342304277547,
+      0.0002986553342137537,
+      0.0004759505388806815,
+      0.0006960776115234106,
+      0.0009590109518715928
+     ],
+     "depth_defined": false
+    }
+   }
+  },
+  {
+   "soma_ratio": 10.0,
+   "lam_scale": 0.5,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.04600584806369783,
+     "moment_per_synapse_fAm": -2.8753655039811146,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.015762414682133578,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.030243433381564253,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.5037856341256718,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.5,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 7.455041218952179e-06,
+     "relative_residual_by_surface": [
+      9.47414336755913e-05,
+      2.9668556003317905e-05,
+      7.455041218952179e-06,
+      2.8095942213059003e-05,
+      9.158215226852646e-05,
+      0.00019790040682365705,
+      0.0003470332848586377,
+      0.0005389592100657199,
+      0.0007736524519695862,
+      0.001051083127168968,
+      0.0013712172008739111
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.015911595158607718,
+     "moment_per_synapse_fAm": -0.9944746974129822,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.003956660976181964,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.011954934182425752,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 1.0797853509363093,
+     "current_centre_lamina": "IV",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 1.0164887358047506e-05,
+     "relative_residual_by_surface": [
+      0.00040832245853500063,
+      0.0002445437101942098,
+      0.000123585409546285,
+      4.545727908915447e-05,
+      1.0164887358047506e-05,
+      1.770964773434256e-05,
+      6.808881686035395e-05,
+      0.00016129549282015314,
+      0.00029731861325281314,
+      0.00047614295356934895,
+      0.0006977491254480926
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": -0.001638448139734008,
+     "moment_per_synapse_fAm": -0.10240300873337549,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.001638448139734008,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 5.158899476004155,
+     "current_centre_lamina": "VI",
+     "best_surface_depth_mm": 2.5,
+     "best_surface_lamina": "VI",
+     "best_relative_residual": 0.0024269421332214123,
+     "relative_residual_by_surface": [
+      0.009083064782295522,
+      0.00822753586043699,
+      0.007413929426370729,
+      0.00664235792783805,
+      0.005912929843533139,
+      0.005225749661230555,
+      0.004580917855353141,
+      0.003978530864137477,
+      0.0034186810665614454,
+      0.0029014567592051768,
+      0.0024269421332214123
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.002478972233828684,
+     "moment_per_synapse_fAm": 0.10329050974286183,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 3.569945822896522e-05,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.002443272775599719,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 0.4662418218076764,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.5,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.1984304529198529e-05,
+     "relative_residual_by_surface": [
+      8.688720326659115e-05,
+      2.7988186389334943e-05,
+      1.1984304529198529e-05,
+      3.886967338213572e-05,
+      0.00010863423907451823,
+      0.00022126378018961964,
+      0.0003767399094208934,
+      0.0005750400750120937,
+      0.0008161375621504153,
+      0.0011000014944834355,
+      0.0014265968359338953
+     ],
+     "depth_defined": false
+    }
+   }
+  },
+  {
+   "soma_ratio": 10.0,
+   "lam_scale": 1.0,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.08615146216453236,
+     "moment_per_synapse_fAm": -5.384466385283273,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.02640920077431495,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.05974226139021741,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.6379614284928284,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 1.181093524390806e-05,
+     "relative_residual_by_surface": [
+      0.00014752078313092114,
+      5.9430825591980846e-05,
+      1.419471903530253e-05,
+      1.181093524390806e-05,
+      5.227378685841031e-05,
+      0.00013557342845696413,
+      0.00026169585725468043,
+      0.000430622913582766,
+      0.0006423322813138208,
+      0.0008967974884044052,
+      0.0011939879077293243
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.042285253443238975,
+     "moment_per_synapse_fAm": -2.642828340202436,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.00877996086801053,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.03350529257522845,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.9987155909527657,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 8.35524010676276e-06,
+     "relative_residual_by_surface": [
+      0.00035090467610085756,
+      0.00020101047966679823,
+      9.394976393408727e-05,
+      2.9730184504245102e-05,
+      8.35524010676276e-06,
+      2.982427183762516e-05,
+      9.41324620067838e-05,
+      0.00020127083275465706,
+      0.00035122624460401467,
+      0.0005439813951184283,
+      0.0007795148178419477
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": -0.010145064935088915,
+     "moment_per_synapse_fAm": -0.634066558443057,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.010145064935088915,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 1.9726586759705602,
+     "current_centre_lamina": "VI",
+     "best_surface_depth_mm": 2.0,
+     "best_surface_lamina": "VI",
+     "best_relative_residual": 1.2166351588502768e-05,
+     "relative_residual_by_surface": [
+      0.0013450544426925587,
+      0.0010286859605236807,
+      0.0007550509096894819,
+      0.0005241816791494941,
+      0.0003361065183994305,
+      0.00019084953176018985,
+      8.843067224340197e-05,
+      2.8865735152955867e-05,
+      1.2166351588502768e-05,
+      3.8339982022230976e-05,
+      0.00010738991012394795
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": 0.0010678201411394347,
+     "moment_per_synapse_fAm": 0.044492505880809774,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.0014539535579580153,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.00252177369909745,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": -0.004891372489218993,
+     "current_centre_lamina": "I",
+     "best_surface_depth_mm": 0.0,
+     "best_surface_lamina": "I",
+     "best_relative_residual": 7.436867680537702e-05,
+     "relative_residual_by_surface": [
+      7.436867680537702e-05,
+      9.504848766612233e-05,
+      0.00015881926593204284,
+      0.00026566317032854415,
+      0.0004155581342311056,
+      0.0006084778704624445,
+      0.0008443918757459345,
+      0.0011232654349741273,
+      0.0014450596254572032,
+      0.001809731321320589,
+      0.0022172331982240573
+     ],
+     "depth_defined": false
+    }
+   }
+  },
+  {
+   "soma_ratio": 10.0,
+   "lam_scale": 2.0,
+   "inputs": {
+    "L1 input": {
+     "synapse_depth_mm": [
+      0.05002883947298298,
+      0.24999829912503158
+     ],
+     "synapse_laminae": [
+      "I"
+     ],
+     "moment_nAm": -0.12221111048740492,
+     "moment_per_synapse_fAm": -7.638194405462808,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.032571368013465093,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.08963974247393983,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.7178422193461088,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 0.75,
+     "best_surface_lamina": "II/III",
+     "best_relative_residual": 8.278805793094346e-06,
+     "relative_residual_by_surface": [
+      0.00018507210621133136,
+      8.328804466042749e-05,
+      2.4356776292891445e-05,
+      8.278805793094346e-06,
+      3.5050478247313426e-05,
+      0.00010466397982221726,
+      0.00021710733806073877,
+      0.0003723644219555281,
+      0.0005704149419663866,
+      0.0008112344501527822,
+      0.0010947943405959161
+     ],
+     "depth_defined": true
+    },
+    "L2/3 input": {
+     "synapse_depth_mm": [
+      0.2500146697326844,
+      0.9998705286587994
+     ],
+     "synapse_laminae": [
+      "II/III"
+     ],
+     "moment_nAm": -0.06940743808786845,
+     "moment_per_synapse_fAm": -4.3379648804917785,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.01191377392078467,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.057493664167083784,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      }
+     },
+     "current_centre_depth_mm": 0.9934361612518713,
+     "current_centre_lamina": "II/III",
+     "best_surface_depth_mm": 1.0,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 8.873200135791663e-06,
+     "relative_residual_by_surface": [
+      0.00034772949770083656,
+      0.00019875051963093082,
+      9.261049227751713e-05,
+      2.9316932859268553e-05,
+      8.873200135791663e-06,
+      3.12784936836131e-05,
+      9.652785278174286e-05,
+      0.00020461215506685723,
+      0.0003555181151244153,
+      0.0005492282831868636,
+      0.0007857210441135357
+     ],
+     "depth_defined": true
+    },
+    "L4 input": {
+     "synapse_depth_mm": [
+      1.0000100337393878,
+      1.3499799894941549
+     ],
+     "synapse_laminae": [
+      "IV"
+     ],
+     "moment_nAm": -0.02192466110869989,
+     "moment_per_synapse_fAm": -1.3702913192937434,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": 0.0,
+       "synapses": 0
+      },
+      "L5 pyramidal": {
+       "moment_nAm": -0.02192466110869989,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 1.5265045086086926,
+     "current_centre_lamina": "V",
+     "best_surface_depth_mm": 1.5,
+     "best_surface_lamina": "V",
+     "best_relative_residual": 1.2018061503379046e-05,
+     "relative_residual_by_surface": [
+      0.0008103704154561399,
+      0.0005702513978685102,
+      0.00037293257816600533,
+      0.00021843501143361434,
+      0.0001067755995898942,
+      3.796708797026841e-05,
+      1.2018061503379046e-05,
+      2.8932940640134943e-05,
+      8.871197720152868e-05,
+      0.00019135125031638422,
+      0.00033684266262380767
+     ],
+     "depth_defined": false
+    },
+    "perisomatic": {
+     "synapse_depth_mm": [
+      0.5000508266726329,
+      1.5999835512891931
+     ],
+     "synapse_laminae": [
+      "II/III",
+      "IV",
+      "V"
+     ],
+     "moment_nAm": -0.0021009286493472667,
+     "moment_per_synapse_fAm": -0.08753869372280276,
+     "per_class": {
+      "L2/3 pyramidal": {
+       "moment_nAm": -0.0027442665220944328,
+       "synapses": 8000
+      },
+      "L5 pyramidal": {
+       "moment_nAm": 0.0006433378727471663,
+       "synapses": 8000
+      },
+      "L4 stellate": {
+       "moment_nAm": 0.0,
+       "synapses": 8000
+      }
+     },
+     "current_centre_depth_mm": 1.3514663643897917,
+     "current_centre_lamina": "V",
+     "best_surface_depth_mm": 1.25,
+     "best_surface_lamina": "IV",
+     "best_relative_residual": 2.055771748654619e-05,
+     "relative_residual_by_surface": [
+      0.0006484098419972518,
+      0.00043750041571437455,
+      0.00026924577146400925,
+      0.00014366268201153494,
+      6.0763812480292694e-05,
+      2.055771748654619e-05,
+      2.3048837858867295e-05,
+      6.823749710291816e-05,
+      0.00015611989777896665,
+      0.00028668811796449034,
+      0.0004599301079777757
+     ],
+     "depth_defined": false
+    }
+   }
+  }
+ ]
+}

@@ -444,3 +444,37 @@ def test_elife_retina_ephrin_reader(tmp_path):
                                             Present=1.0, C0=0.0, C1=1.0, C2=0.0, C3=0.0, WT=1.0, Isl2homozygous=1.0,
                                             Isl2heterozygous=1.0)], nct, x)
     assert np.allclose(out, [1.0, 0.5, 0.25])               # only ephrin-A5 present in the toy file, amplitude 1
+
+
+def test_meg_laminar_depth_example(tmp_path):
+    """The CLI runs; layer I input onto apical tufts has a defined MEG depth below lamina I (its current runs down the
+    dendrite), layer IV input onto passing dendrites a much smaller net moment; same seed, same result."""
+    sys.path.insert(0, str(ROOT))
+    from examples.meg_laminar_depth import run
+    r = run(cells_per_class=60, synapses_per_cell=5)
+    l1, l4 = r["inputs"]["L1 input"], r["inputs"]["L4 input"]
+    assert l1["synapse_laminae"] == ["I"] and l1["depth_defined"] and l1["best_surface_lamina"] != "I"
+    assert abs(l4["moment_per_synapse_fAm"]) < 0.5 * abs(l1["moment_per_synapse_fAm"])
+    assert r["inputs"]["L1 input"]["moment_per_synapse_fAm"] < 0 < l1["current_centre_depth_mm"]
+    assert run(cells_per_class=60, synapses_per_cell=5) == r
+    out = subprocess.run([sys.executable, str(ROOT / "examples" / "meg_laminar_depth.py"), "--cells-per-class", "30",
+                          "--synapses-per-cell", "3", "--out", str(tmp_path / "r.json")],
+                         capture_output=True, text=True, cwd=tmp_path)
+    assert out.returncode == 0, out.stderr
+    assert len(json.loads((tmp_path / "r.json").read_text())["runs"]) == 9
+
+
+def test_meg_folded_sheet_example():
+    """Coarse sheet: the flat sheet is the reference (relative field 1); a strip across deep folds cancels more than on
+    a flat sheet; a beam along the folds ranges widely with its position on the fold."""
+    sys.path.insert(0, str(ROOT))
+    from examples.meg_folded_sheet import run
+    r = run(spacing_mm=0.4)
+    s = {(x["wavelength_mm"], x["amplitude_mm"], x["shape"], x["sensors"]): x for x in r["summary"]}
+    for key, x in s.items():
+        if key[1] == 0.0:
+            assert x["relative_to_flat"][1] == pytest.approx(1.0)
+    strip_flat, strip_deep = s[(2.0, 0.0, "strip", "SQUID-like")], s[(2.0, 2.0, "strip", "SQUID-like")]
+    assert strip_deep["cancellation_index"][0] < 0.6 * strip_flat["cancellation_index"][0]
+    beam = s[(2.0, 1.0, "beam", "SQUID-like")]
+    assert beam["positions"] == 8 and beam["relative_to_flat"][2] > 3 * beam["relative_to_flat"][1]
