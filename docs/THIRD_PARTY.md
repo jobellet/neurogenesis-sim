@@ -34,6 +34,7 @@ request to Google's servers.
 | Dataset | Licence | Use |
 |---|---|---|
 | Allen Developing Mouse Brain Reference Atlas, P4 (`examples/datasets/allen-devmouse-p4.json`) | Allen Institute terms of use | relay shape in `examples/retinothalamic.py` |
+| Allen Brain Observatory Visual Coding Neuropixels, DANDI 000021 (`examples/datasets/allen-visual-coding-neuropixels.json`) | CC BY 4.0 (data); Allen Institute Terms of Use (cache tables, CCF) | flash-evoked laminar LFP of mouse V1 for `examples/laminar_csd_mouse_v1.py` |
 | Allen Cell Types Database, human neuron reconstructions (`examples/datasets/allen-human-morphologies.json`) | Allen Institute Terms of Use | dendritic trees of human neurons for `examples/meg_human_neurons.py` |
 | fsaverage brain and BEM, through MNE-Python (`mne.datasets.fetch_fsaverage`) | FreeSurfer licence / MNE (BSD-3-Clause) | realistic head model for `examples/meg_human_neurons.py` |
 

@@ -331,3 +331,31 @@ def test_meg_human_neurons_example_on_synthetic_cells(tmp_path):
     assert l5["n"] == 3 and l5["p_median_nAm_per_mA"] < 0
     assert l5["between_input_and_soma"] == 1.0 and l5["shift_towards_soma_um"] > 0
     assert r["laminae"] == m.LAMINAE and "physics_control" not in r
+
+
+def test_laminar_csd_mouse_v1_measures_on_a_synthetic_column():
+    """Synthetic laminar LFP from point sources: a balanced sink-between-sources (quadrupole) at 40-60 ms, then a
+    sink-over-source dipole from 60 ms. The measures find the first sink at 40 ms with a large quadrupole and a small
+    dipole, and a visible dipole about 20 ms later."""
+    sys.path.insert(0, str(ROOT / "examples"))
+    import laminar_csd_mouse_v1 as m
+    rng = np.random.default_rng(0)
+    fs = 1250.0
+    t = np.arange(-125, 312) / fs
+    depth = np.arange(-160, 1160 + 1, 40.0)                          # µm below the pia, 40 µm apart
+    vpos = 3000.0 - depth
+    layers = np.array(["None" if (d < 0 or d > 1000) else "2/3" for d in depth])
+    src_z = np.array([200.0, 300.0, 400.0, 100.0, 700.0])
+    amp = np.zeros((len(t), 5))
+    quad = (t >= 0.040) & (t < 0.060)
+    dip = t >= 0.060
+    amp[quad, :3] = [1.0, -2.0, 1.0]
+    amp[dip, 3:] = [-1.0, 1.0]
+    # laterally uniform current sheets (as under full-field flashes): potential -|z - z_k| I_k / (2 sigma)
+    erp = -(amp @ np.abs(depth[None, :] - src_z[:, None])) * 1e-6 / (2 * 0.3)
+    erp = erp + rng.normal(size=erp.shape) * 1e-3 * np.abs(erp).max()
+    r = m.measure(erp, t, vpos, layers, "hamming3", 5.0)
+    assert abs(r["first_sink_ms"] - 40.0) < 2.0
+    assert r["onset_quadrupole_z"] > 5.0 and r["onset_dipole_z"] < 3.0
+    assert 15.0 < r["visible_dipole_ms"] - r["first_sink_ms"] < 25.0
+    assert m.summarise([r])["dipole_first"] == 0.0

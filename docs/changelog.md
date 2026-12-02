@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased (November 2026)
+- `examples/laminar_csd_mouse_v1.py` (J14): laminar CSD of mouse V1 flash responses (Allen Visual Coding Neuropixels,
+  DANDI 000021, read over HTTP range requests; layers from the CCFv3 atlas). In 23 sessions the first sink (35–38 ms,
+  layer 4 or deep 2/3) is a balanced, MEG-blind pattern (quadrupole significant in 87–100 % of sessions, dipole weak),
+  and a dipole MEG can see appears a median 14–18 ms later, robust to smoothing and threshold. `csd_current_centre`
+  now also reports dipole coherence.
 - `neurogenesis.analysis.extracellular` (J14): the electric and magnetic signals of synaptic currents. Current dipoles
   of ball-and-stick cells (`cable_dipole`, `cable_currents`) and of reconstructed dendritic trees (`tree_currents`,
   `tree_membrane_area`), per-cell dipoles over time from spikes (`synaptic_dipoles`), MEG in a spherical head

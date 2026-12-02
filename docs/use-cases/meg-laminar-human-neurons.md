@@ -116,7 +116,37 @@ Control C. Median current centre for six cell–input pairs under eight membrane
 - With `csd_current_centre`, any laminar probe recording gives the depth laminar MEG would report, millisecond by
   millisecond. This links invasive laminar recordings and non-invasive laminar MEG directly, without a model.
 
-## 6. Limits
+## 6. In real recordings: mouse V1, no model
+The human-neuron model predicts that input arriving near the cell bodies of cells with symmetric current flow is
+nearly invisible to MEG. Control D makes this testable in recordings: from a laminar CSD spanning the cortex, the
+dipole (what MEG sees) and the symmetric, MEG-blind part (the quadrupole) are computed directly.
+`examples/laminar_csd_mouse_v1.py` does this on the Allen Brain Observatory Visual Coding Neuropixels data (Siegle et
+al. 2021; DANDI 000021): flash-evoked LFP of primary visual cortex in 23 sessions (7 others have no atlas position or too few cortical channels), CSD at 40 µm, layers of each channel
+from the mouse brain atlas. The rules were fixed before running all sessions, and every result holds under four
+settings (3- or 5-point or no smoothing; onset threshold 5 or 8 baseline SD).
+
+| Measure | Result (range over the four settings) |
+|---|---|
+| first sink | 35–38 ms, in layer 4 or deep layer 2/3 (21–23 of 23 sessions) |
+| at that time: the symmetric (MEG-blind) part | median z 6.3–12.2, significant in 87–100 % of sessions |
+| at that time: the dipole (what MEG sees) | median z 1.4–2.2, significant in 4–43 % of sessions |
+| first visible dipole | 14–18 ms (median) after the first sink; never before it (0 % of sessions); none at all in 1–8 sessions |
+| at the dipole's peak: MEG depth in the layer of the strongest sink | in 13–30 % of sessions |
+
+```{figure} ../_static/media/meg-mouse-v1-csd.png
+:width: 100%
+
+Left: CSD averaged over sessions on a normalised cortical depth (red: sinks): the first sink in layer 4 has sources
+just above and below it. Middle: z-scores of the symmetric part and of the dipole (median over sessions). Right: delay
+from the first sink to a visible dipole. Results: `meg-mouse-v1-csd-results.json`.
+```
+
+So in real cortex, the first thalamocortical input is a balanced pattern that MEG barely sees, and the signal MEG
+does see starts about 15 ms later. The layer of the strongest sink at the dipole peak, and the time of that peak,
+depend on the analysis settings, so no claim is made about them.
+
+## 7. Limits
+- The recordings are from mouse, whose cortex (0.9 mm) and timing differ from human; the physics is the same.
 - Mostly one area (human middle temporal gyrus); cortical areas with very different layers, such as V1 with its
   thick, subdivided layer IV and spiny stellate cells, need their own neurons.
 - Brain slices cut many long apical dendrites (2 of 20 layer 5 cells reach layer I), so the most distal inputs are
@@ -125,7 +155,7 @@ Control C. Median current centre for six cell–input pairs under eight membrane
 - One head (fsaverage) and one cortical patch. The depth comparison uses the exact log evidence of the same model
   family instead of the published SPM software.
 
-## 7. Next step
+## 8. Next step
 Apply `csd_current_centre` to laminar recordings that span the whole cortical depth (the currents must sum to zero
 over the probe; the function reports this as `balance`), with known contact spacing and layer assignment. This predicts
 the laminar MEG result of a response whose input layers are known from the same recording.
