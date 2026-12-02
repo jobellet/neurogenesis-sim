@@ -820,7 +820,7 @@ realistic head models (BEM through MNE-Python) as an optional extra.
 - **Status:** partial: `neurogenesis.analysis.extracellular` (ball-and-stick cells with basal dendrites, segment and
   node currents, synaptic dipoles over time, spherical-head MEG, realistic heads through MNE-Python, laminar LFP and
   CSD, the current centre from a CSD profile, passive currents of reconstructed trees, depth log evidence,
-  cancellation index, sensor caps); `axial_current`, `delta_icsd`, `null_log_evidence`; benchmark `laminar_meg_benchmark.py` (use case `docs/use-cases/laminar-meg-benchmark.md`); exploratory study `meg_human_neurons.py`.
+  cancellation index, sensor caps); laminar tools `axial_current`, `delta_icsd`, `null_log_evidence`.
   Not done: EEG, dipoles from grown arbors (N-phase morphologies), application to laminar recordings, the published
   inversion software (laMEG).
 

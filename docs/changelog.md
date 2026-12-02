@@ -1,24 +1,15 @@
 # Changelog
 
 ## Unreleased (November 2026)
-- `examples/laminar_meg_benchmark.py` (J14): laminar MEG driven by measured currents. Flash-evoked laminar CSD of
-  mouse V1 (Allen Visual Coding Neuropixels, 23 sessions; reader and CSD in `examples/laminar_csd_mouse_v1.py`) is
-  placed in fsaverage columns of three orientations and inverted with the depth comparison of laminar MEG, with
-  sensor or brain noise, pre-whitening and co-registration error. The chosen depth follows the current centre
-  (80–83 % without noise, chance 24–29 %), is at chance for the layer of the strongest sink, and falls on the deepest
-  or pial surface in 82–84 % of windows where layers cancel (36–54 % of the response). New functions in
-  `neurogenesis.analysis.extracellular`: `axial_current`, `delta_icsd` (Pettersen et al. 2006), `null_log_evidence`.
-  The human-neuron study (`meg_human_neurons.py`) is marked as an exploratory analysis.
 - `neurogenesis.analysis.extracellular` (J14): the electric and magnetic signals of synaptic currents. Current dipoles
   of ball-and-stick cells (`cable_dipole`, `cable_currents`) and of reconstructed dendritic trees (`tree_currents`,
   `tree_membrane_area`), per-cell dipoles over time from spikes (`synaptic_dipoles`), MEG in a spherical head
   (`sphere_lead_field`, `sphere_meg`, Sarvas 1987) or a realistic head through MNE-Python (`mne_lead_field`, optional
   extra `meg`), laminar LFP and CSD (`point_source_potential`, `standard_csd`), the centre of the primary current from
   a CSD profile (`csd_current_centre`, exact for any tree), the single-patch depth comparison of laminar MEG
-  (`depth_log_evidence`), the cancellation index and sensor caps; known-answer tests in `tests/test_extracellular.py`.
-  Study `examples/meg_human_neurons.py` (`docs/use-cases/meg-laminar-human-neurons.md`): with 156 reconstructed human
-  neurons in a realistic head, laminar MEG reports the centre of the intracellular current, not the depth of the
-  input, with four controls.
+  (`depth_log_evidence`) and the evidence of noise alone (`null_log_evidence`), the axial current of a column from
+  its CSD (`axial_current`), the finite-radius inverse CSD (`delta_icsd`, Pettersen et al. 2006), the cancellation
+  index and sensor caps; known-answer tests in `tests/test_extracellular.py`.
 - Docs: removed the "Open In Colab" badges from the tutorial and use-case pages. They pointed to `notebooks/*.ipynb`,
   which do not exist in the repository, so every badge was a broken link.
 - Fix: in streamed growth (`grow_axons_streaming`), `expression_gradient` normalised each gene (`normalize="minmax"`)
