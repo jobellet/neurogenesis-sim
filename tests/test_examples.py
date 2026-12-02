@@ -359,3 +359,42 @@ def test_laminar_csd_mouse_v1_measures_on_a_synthetic_column():
     assert r["onset_quadrupole_z"] > 5.0 and r["onset_dipole_z"] < 3.0
     assert 15.0 < r["visible_dipole_ms"] - r["first_sink_ms"] < 25.0
     assert m.summarise([r])["dipole_first"] == 0.0
+
+
+def test_laminar_meg_benchmark_on_a_spherical_head():
+    import importlib
+    import sys as _sys
+    from neurogenesis.analysis import extracellular as ex
+    _sys.path.insert(0, "examples")
+    b = importlib.import_module("laminar_meg_benchmark")
+    rng = np.random.default_rng(0)
+    # a tangential column 15 mm under the surface of a 9 cm sphere, 3 mm thick, sensors over it
+    dirs, _ = ex.cap_sensors(64, 1.0, max_polar_deg=40, axis=(0.0, 0.0, 1.0))
+    sens = dirs * 0.11
+    u = np.array([1.0, 0.0, 0.0])                                 # towards the pia
+    pial = np.array([0.0015, 0.0, 0.075])
+    lf = ex.sphere_lead_field(pial - np.outer(b.GRID * 3e-3, u), np.tile(u, (len(b.GRID), 1)), sens, dirs) * 1e-5
+    fields = (ex.sphere_lead_field(pial - np.outer(b.SURF * 3e-3, u), np.tile(u, (len(b.SURF), 1)), sens, dirs) * 1e-5).T
+    col = dict(lf=lf, fields={"0.0": fields})
+    # a cortex of 25 contacts; one dipole (sink at 0.2, source at 0.7) or a cancelling pattern (sink at 0.5)
+    frac = (np.arange(25) + 0.5) / 25
+    height = (frac.max() - frac) * 1e-3
+    for csd_profile, coherent in ((np.exp(-((frac - 0.2) / 0.05) ** 2) * -1 + np.exp(-((frac - 0.7) / 0.05) ** 2), True),
+                                  (-2 * np.exp(-((frac - 0.5) / 0.05) ** 2) + np.exp(-((frac - 0.3) / 0.05) ** 2)
+                                   + np.exp(-((frac - 0.7) / 0.05) ** 2), False)):
+        c = np.outer(np.ones(20), csd_profile)
+        cur = dict(csd=c, frac=frac, height=height, thick=1e-3, h=40e-6, j=ex.axial_current(c, height))
+        y = b.meg(col, cur)
+        res = b.invert(y, fields, float((y ** 2).mean()) * 1e-8)
+        chosen = res[0][1]
+        centre = ex.csd_current_centre(csd_profile, height)["centre"][0]
+        centre = (height.max() + 20e-6 - centre) / 1e-3
+        if coherent:
+            assert abs(chosen - centre) <= 0.1                    # the surface nearest the current centre
+        else:
+            assert not 0 <= centre <= 1 and chosen in (0.0, 1.0)   # cancelling currents: an extreme surface
+    # noise alone (whitened) is rarely detected
+    noise = rng.normal(size=(64, b.WIN * 200))
+    w = b.whitener(rng.normal(size=(64, 3000)))
+    fp = np.mean([r[0] for r in b.invert(w @ noise, fields @ w.T, 1.0)])
+    assert fp < 0.1

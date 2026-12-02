@@ -290,3 +290,44 @@ def test_csd_coherence_single_loop_and_cancelling_loops():
     two[20], two[40], two[60] = -1.0, 2.0, -1.0                     # sink, source, sink: a quadrupole
     q = ex.csd_current_centre(two, z, dz_m=1.0)
     assert q["coherence"][0] < 1e-9 and q["balance"][0] == pytest.approx(0.0)
+
+
+def test_delta_icsd_recovers_discs_and_matches_standard_csd_for_wide_sheets():
+    z = np.arange(24) * 40e-6
+    rng = np.random.default_rng(0)
+    c = rng.normal(size=(3, 24))
+    h, R, sig = 40e-6, 300e-6, 0.3
+    d = np.abs(z[:, None] - z[None, :])
+    phi = c @ (h / (2 * sig) * (np.sqrt(d ** 2 + R ** 2) - d)).T
+    assert np.allclose(ex.delta_icsd(phi, z, R, sig), c, rtol=1e-6, atol=1e-6 * np.abs(c).max())
+    # a smooth profile from very wide sheets: equal to the standard CSD away from the edges
+    prof = np.exp(-((z - z.mean()) / 150e-6) ** 2) - 0.5 * np.exp(-((z - z.mean() - 200e-6) / 150e-6) ** 2)
+    big = 0.05
+    phi = (h / (2 * sig) * (np.sqrt(d ** 2 + big ** 2) - d)) @ prof
+    std = -sig * (phi[2:] - 2 * phi[1:-1] + phi[:-2]) / h ** 2
+    icsd = ex.delta_icsd(phi[None], z, big, sig)[0]
+    assert np.allclose(icsd[6:-6], prof[6:-6], atol=0.02 * np.abs(prof).max())
+    assert np.allclose(std[5:-5], prof[6:-6], atol=0.05 * np.abs(prof).max())
+
+
+def test_axial_current_integrates_to_the_dipole_and_closes():
+    z = np.arange(30) * 40e-6
+    rng = np.random.default_rng(1)
+    s = rng.normal(size=(4, 30))
+    s -= s.mean(1, keepdims=True)                     # balanced column
+    j = ex.axial_current(s, z)
+    assert np.allclose(j[:, -1], 0.0, atol=1e-12)     # no current leaves the column
+    p = ex.csd_current_centre(s, z)["p"]
+    assert np.allclose(j.sum(1) * 40e-6, p, rtol=1e-9)
+    # contacts listed in the other order: the same dipole
+    assert np.allclose(ex.axial_current(s[:, ::-1], z[::-1]).sum(1) * 40e-6, p, rtol=1e-9)
+
+
+def test_null_log_evidence_is_the_zero_source_limit():
+    rng = np.random.default_rng(2)
+    y = rng.normal(size=(20, 15))
+    g = rng.normal(size=(3, 20)) * 1e-9                 # undetectable patches: evidence equals the null
+    ev = ex.depth_log_evidence(y, g, 1.0)
+    assert np.allclose(ev, ex.null_log_evidence(y, 1.0), atol=1e-6)
+    strong = y + np.outer(g[0] * 1e9, np.ones(15)) * 3
+    assert ex.depth_log_evidence(strong, g * 1e9, 1.0)[0] > ex.null_log_evidence(strong, 1.0) + 3

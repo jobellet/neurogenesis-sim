@@ -1,4 +1,15 @@
-# What does laminar MEG measure? A test with real human neurons
+# What does laminar MEG measure? A test with real human neurons (exploratory analysis)
+
+```{admonition} Exploratory analysis
+:class: warning
+
+This page is an exploratory analysis, not a validated result. A methodological review found problems that a
+publication would have to fix: the head-model column is almost radial (7° from the radial direction, where MEG is
+nearly blind), each neuron is reduced to one dipole at its current centre, the membranes are those of quiet slices
+rather than of awake cortex, the sensor SNR is set equal for every neuron and input, and the question is close to
+Ahlfors & Wreh (2015, Med Biol Eng Comput) and Bonaiuto et al. (2021, eLife). The tools it uses are tested and
+unaffected. The follow-up, which needs no neuron model, is {doc}`laminar-meg-benchmark`.
+```
 
 **In one sentence:** the depth that laminar MEG reports is the centre of the current inside neurons (median 70 µm
 away), not the depth where the input arrives (median 170 µm, up to 400 µm away). Reading laminar MEG as "which
@@ -117,36 +128,13 @@ Control C. Median current centre for six cell–input pairs under eight membrane
   millisecond. This links invasive laminar recordings and non-invasive laminar MEG directly, without a model.
 
 ## 6. In real recordings: mouse V1, no model
-The human-neuron model predicts that input arriving near the cell bodies of cells with symmetric current flow is
-nearly invisible to MEG. Control D makes this testable in recordings: from a laminar CSD spanning the cortex, the
-dipole (what MEG sees) and the symmetric, MEG-blind part (the quadrupole) are computed directly.
-`examples/laminar_csd_mouse_v1.py` does this on the Allen Brain Observatory Visual Coding Neuropixels data (Siegle et
-al. 2021; DANDI 000021): flash-evoked LFP of primary visual cortex in 23 sessions (7 others have no atlas position or too few cortical channels), CSD at 40 µm, layers of each channel
-from the mouse brain atlas. The rules were fixed before running all sessions, and every result holds under four
-settings (3- or 5-point or no smoothing; onset threshold 5 or 8 baseline SD).
-
-| Measure | Result (range over the four settings) |
-|---|---|
-| first sink | 35–38 ms, in layer 4 or deep layer 2/3 (21–23 of 23 sessions) |
-| at that time: the symmetric (MEG-blind) part | median z 6.3–12.2, significant in 87–100 % of sessions |
-| at that time: the dipole (what MEG sees) | median z 1.4–2.2, significant in 4–43 % of sessions |
-| first visible dipole | 14–18 ms (median) after the first sink; never before it (0 % of sessions); none at all in 1–8 sessions |
-| at the dipole's peak: MEG depth in the layer of the strongest sink | in 13–30 % of sessions |
-
-```{figure} ../_static/media/meg-mouse-v1-csd.png
-:width: 100%
-
-Left: CSD averaged over sessions on a normalised cortical depth (red: sinks): the first sink in layer 4 has sources
-just above and below it. Middle: z-scores of the symmetric part and of the dipole (median over sessions). Right: delay
-from the first sink to a visible dipole. Results: `meg-mouse-v1-csd-results.json`.
-```
-
-So in real cortex, the first thalamocortical input is a balanced pattern that MEG barely sees, and the signal MEG
-does see starts about 15 ms later. The layer of the strongest sink at the dipole peak, and the time of that peak,
-depend on the analysis settings, so no claim is made about them.
+The question is followed up without any neuron model in {doc}`laminar-meg-benchmark`: measured laminar currents of
+mouse V1 (Allen Visual Coding Neuropixels) drive the laminar MEG depth comparison in a human head. An earlier version
+of this section compared z-scores of the dipole and of the quadrupole at the first sink; that comparison depends on
+the structure of the baseline noise and on the CSD estimate, and is withdrawn. Its robust part is in the benchmark:
+at the first sink, the currents of the column cancel in most sessions.
 
 ## 7. Limits
-- The recordings are from mouse, whose cortex (0.9 mm) and timing differ from human; the physics is the same.
 - Mostly one area (human middle temporal gyrus); cortical areas with very different layers, such as V1 with its
   thick, subdivided layer IV and spiny stellate cells, need their own neurons.
 - Brain slices cut many long apical dendrites (2 of 20 layer 5 cells reach layer I), so the most distal inputs are

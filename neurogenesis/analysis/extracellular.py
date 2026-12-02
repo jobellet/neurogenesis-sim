@@ -481,3 +481,38 @@ def csd_current_centre(csd, z_m, dz_m: float = None):
         spread = (np.abs(s) * np.abs(z[None] - zbar[:, None])).sum(1) * dz
         coherence = np.where(spread > 0, np.abs(p) / spread, np.nan)
     return dict(p=p, centre=centre, balance=balance, coherence=coherence)
+
+
+def delta_icsd(lfp, z_m, radius_m: float, sigma: float = 0.3):
+    """Current source density (A/m³, outward positive, sinks negative) of a laminar LFP (T, C) (V) recorded at equally
+    spaced positions z_m (C,), by the delta-source inverse CSD of Pettersen et al. (2006, J Neurosci Methods 154:116):
+    the CSD is a flat disc of radius `radius_m` and thickness h (the contact spacing) at each contact, whose potential
+    on the axis is h / (2 sigma) (sqrt(dz² + R²) - abs(dz)); the CSD is the solution of that linear forward model.
+    Unlike `standard_csd`, it is defined at every contact (no lost edge channels) and does not assume infinitely wide
+    current sheets, which create false sources beside a sink of finite width. Large radii make the inverse
+    ill-conditioned: smooth the result over depth as for the standard CSD. Cost O(C³ + T C²)."""
+    z = np.asarray(z_m, np.float64)
+    h = float(np.abs(np.diff(z)).mean())
+    d = np.abs(z[:, None] - z[None, :])
+    f = h / (2 * sigma) * (np.sqrt(d ** 2 + radius_m ** 2) - d)
+    return np.linalg.solve(f, np.asarray(lfp, np.float64).T).T
+
+
+def axial_current(csd, z_m):
+    """Intracellular axial current density (A/m², positive towards increasing z) of a column from its laminar CSD
+    (T, C) (outward transmembrane current density, A/m³) at equally spaced positions z_m (C,): current conservation
+    gives dJ/dz = -CSD, integrated from the first contact (J = 0 beyond the column). Its sum times the spacing is the
+    dipole moment per unit area p of `csd_current_centre` when the CSD sums to zero. Projecting J at each depth
+    through a depth-resolved lead field gives the MEG field of the column without reducing it to one dipole."""
+    s = np.asarray(csd, np.float64)
+    h = float(np.abs(np.diff(np.asarray(z_m, np.float64))).mean())
+    sign = 1.0 if z_m[-1] > z_m[0] else -1.0
+    return -sign * np.cumsum(s, axis=-1) * h
+
+
+def null_log_evidence(data, noise_var: float):
+    """Log evidence (nats) of sensor data (S, T) under noise alone (white, variance `noise_var`): the reference against
+    which `depth_log_evidence` decides whether any source is detected at all."""
+    y = np.asarray(data, np.float64)
+    S, T = y.shape
+    return float(-0.5 * T * S * np.log(2 * np.pi * noise_var) - 0.5 * (y ** 2).sum() / noise_var)
