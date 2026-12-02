@@ -17,9 +17,7 @@ about writing code. It applies in the same way whether a person or an AI agent r
 1. **The question**, in one or two sentences, and what result would answer it either way.
 2. **Inventory of known processes.** A table of every process known to act in the system, each with its source (first
    author, year, journal), and whether the model includes it. Missing processes are listed with the reason. The
-   researcher checks this table: an agent cannot be trusted to know every relevant process. (In the first
-   retinocollicular study, the agent left out retinal waves and the strength of the target gradient at first; a
-   checked inventory would have caught it.)
+   researcher checks this table: an agent cannot be trusted to know every relevant process.
 3. **Parameter provenance.** Every parameter is one of:
    - *measured*: value and source;
    - *derived*: computed from measured values, with the formula;

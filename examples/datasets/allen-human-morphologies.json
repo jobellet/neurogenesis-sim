@@ -1,0 +1,13 @@
+{
+ "id": "allen-human-morphologies",
+ "title": "Allen Cell Types Database: human cortical neurons with full dendritic reconstructions (SWC)",
+ "license": "Allen Institute Terms of Use (https://alleninstitute.org/terms-of-use/): free for research, with citation; not redistributed here",
+ "citation": "Allen Institute for Brain Science (2015). Allen Cell Types Database, human cells. https://celltypes.brain-map.org. Gouwens NW et al. (2019) Nat Neurosci 22:1182-1195 (classification); Berg J et al. (2021) Nature 598:151-158 (human neurons).",
+ "url": "https://celltypes.brain-map.org",
+ "query": "https://api.brain-map.org/api/v2/data/query.json?criteria=model::ApiCellTypesSpecimenDetail,rma::criteria,[donor__species$eq'Homo Sapiens'],rma::options[num_rows$eqall]",
+ "files": [
+  {"name": "swc/<specimen__id>.swc", "url": "https://api.brain-map.org/api/v2/well_known_file_download/<nrwkf__id>",
+   "selection": "nr__reconstruction_type == 'full'"}
+ ],
+ "notes": "examples/meg_human_neurons.py --fetch downloads the metadata (cells.json) and the 156 reconstructions (about 96 MB, December 2026) into --cells-dir. Most cells come from the middle temporal gyrus of neurosurgical tissue; none from V1. The database may add cells, so the set is not pinned by checksum; the results record the cell ids used."
+}

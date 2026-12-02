@@ -812,6 +812,18 @@ documentation site, so anyone can grow and simulate a circuit without installing
   labels for screen readers, a spoken activity summary and keyboard control. Not done: preset projects linked from each
   docs page.
 
+**J14. Extracellular signals: from circuits to MEG / EEG / LFP.** Predict what non-invasive and invasive recordings
+should show from a grown or hand-made circuit, so that claims made from those recordings can be tested against
+anatomy and cell properties: current dipoles of synaptic currents along dendrites, the MEG field in a head model,
+cancellation over folded sheets, then laminar LFP / CSD and EEG. Analysis only (`neurogenesis.analysis`), pure NumPy;
+realistic head models (BEM through MNE-Python) as an optional extra.
+- **Status:** partial: `neurogenesis.analysis.extracellular` (ball-and-stick cells with basal dendrites, segment and
+  node currents, synaptic dipoles over time, spherical-head MEG, realistic heads through MNE-Python, laminar LFP and
+  CSD, the current centre from a CSD profile, passive currents of reconstructed trees, depth log evidence,
+  cancellation index, sensor caps); study `meg_human_neurons.py` (use case `docs/use-cases/meg-laminar-human-neurons.md`).
+  Not done: EEG, dipoles from grown arbors (N-phase morphologies), application to laminar recordings, the published
+  inversion software (laMEG).
+
 **J13. Citable releases.** `CITATION.cff`, a Zenodo DOI per tagged release, and a JOSS paper (`paper.md`) once the
 repository is public.
 

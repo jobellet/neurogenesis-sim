@@ -118,6 +118,9 @@ Measurements on grown networks and their activity (layout and rules for new meas
 
 .. automodule:: neurogenesis.analysis.morphology
    :members:
+
+.. automodule:: neurogenesis.analysis.extracellular
+   :members:
 ```
 
 ## Interoperability
