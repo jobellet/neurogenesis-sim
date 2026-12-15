@@ -1,0 +1,61 @@
+{
+ "_about": "Changing-rules world v8 (batch v8, 2026-12-02): the v7 world (v5 world, a new rule every 330 s, about 3 generations) with what the lab tests of runs/lab_costs_mixed_20261202/ showed: trees of mixed species (treeMix 1, habitats off), so that leaving a one-species patch no longer replaces learning; no 'time' family (all fruit toxic by day or at night), which crashed populations; families species, delayed, timetable, with conj (one species toxic by day or at night) and time held out for the lab tests; rules drawn from the world seed (ruleSeeded) for paired gardens; brains paid per cell and per synapse instead of a flat upkeep, no floors, and a small cost of learning (plastCost), so that unused learning can be lost; a population ceiling of 500 (populations limited by food, about 300 trees, not by the ceiling); switchable links from the energy and bump inputs (senseLinks), which no founder reads.",
+ "toxicRule": "rotating",
+ "toxicPeriod": 300,
+ "toxicHarm": 1,
+ "toxicRamp": 0,
+ "smellRange": 70,
+ "treePhaseJitter": 1.0,
+ "maxTrees": 300,
+ "minPath": 0,
+ "minIndirect": 0,
+ "addRecurrent": true,
+ "predMin": 0,
+ "predMax": 0,
+ "maxEnergy": 400,
+ "mateThreshold": 360,
+ "reproThreshold": 304,
+ "reproCost": 100,
+ "lifespan": 3000,
+ "species": [
+  {
+   "period": 160,
+   "duty": 0.25,
+   "tau": 8,
+   "max": 6,
+   "rot": 4
+  },
+  {
+   "period": 200,
+   "duty": 0.25,
+   "tau": 8,
+   "max": 6,
+   "rot": 4
+  },
+  {
+   "period": 240,
+   "duty": 0.25,
+   "tau": 8,
+   "max": 6,
+   "rot": 4
+  }
+ ],
+ "rewardSource": "meals",
+ "ruleEpoch": 330,
+ "ruleFamilies": "species,delayed,timetable",
+ "rewardByEnergy": true,
+ "dayPeriod": 60,
+ "ruleDelay": 20,
+ "treeMix": 1.0,
+ "habitatOn": false,
+ "maxPop": 500,
+ "brainUpkeep": 0,
+ "cellCost": 0.0045,
+ "synCost": 0.0013,
+ "floorDA": 0,
+ "floorPlastic": 0,
+ "floorEta": 0,
+ "plastCost": 0.017,
+ "senseLinks": "energy,bump",
+ "ruleSeeded": true
+}

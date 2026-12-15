@@ -1,0 +1,45 @@
+{
+ "_about": "Bonanza world v6 (step 1 of docs/foraging_brains_literature.md, 2026-12-02): rich, short-lived food patches at random places and times, so that seeing others eat is worth something. Species 1: background food, always ripe, at most 2 fruits, slow regrowth (45 s). Species 2 and 3: bonanza trees, ripe only 30 s every 600 s (32 s every 800 s), each at its own random phase, up to 10 fruits regrowing in about 4 s, rotting fast afterwards. Smell reaches 40 (a bonanza cannot be smelled from afar; foragers eating at it are seen up to socialRange 200 by brains with the social_cells stage). No toxic fruit. Otherwise the v5 world (long lives, no predators, rewardSource meals). Tuned on v2night's champions (seed 7, 1200 s): about 210 foragers from 600 s on; richer bonanzas fill the world (350), poorer ones fall to the reseeding floor.",
+ "toxicRule": "none",
+ "toxicPeriod": 300,
+ "toxicHarm": 1,
+ "toxicRamp": 0,
+ "smellRange": 40,
+ "socialRange": 200,
+ "treePhaseJitter": 1.0,
+ "maxTrees": 300,
+ "minPath": 0,
+ "minIndirect": 0,
+ "addRecurrent": true,
+ "predMin": 0,
+ "predMax": 0,
+ "maxEnergy": 400,
+ "mateThreshold": 360,
+ "reproThreshold": 304,
+ "reproCost": 100,
+ "lifespan": 3000,
+ "species": [
+  {
+   "period": 0,
+   "duty": 1.0,
+   "max": 2,
+   "tau": 45,
+   "rot": 0
+  },
+  {
+   "period": 600,
+   "duty": 0.05,
+   "max": 10,
+   "tau": 4,
+   "rot": 2
+  },
+  {
+   "period": 800,
+   "duty": 0.04,
+   "max": 10,
+   "tau": 4,
+   "rot": 2
+  }
+ ],
+ "rewardSource": "meals"
+}

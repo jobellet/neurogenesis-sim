@@ -1,0 +1,14 @@
+{
+  "_about": "Hidden-cycles world v2 (README 'Hidden-cycles world v2', 2026-11-30). In v1 evolved foragers camped at one tree. Here each tree is ripe 20 % of a long cycle (240 / 320 / 400 s, own random phase) and makes few fruits (max 5), so the wait at one tree is 190-320 s; smell reaches 70; no toxicity; no forced brain complexity; recurrent projections (region k -> region k) are added to every founder as a mutable gene starting at 0. Checked (seed 7 and 11, 30 min): 130-150 foragers kept by births (not by reseeding). The v1-evolved campers lose their edge: in v1 they reach 233 foragers vs 121 for the founders, here 146 vs 133.",
+  "toxicRule": "none",
+  "smellRange": 70,
+  "treePhaseJitter": 1.0,
+  "minPath": 0,
+  "minIndirect": 0,
+  "addRecurrent": true,
+  "species": [
+    {"period": 240, "duty": 0.2, "tau": 8, "max": 5, "rot": 4},
+    {"period": 320, "duty": 0.2, "tau": 8, "max": 5, "rot": 4},
+    {"period": 400, "duty": 0.2, "tau": 8, "max": 5, "rot": 4}
+  ]
+}

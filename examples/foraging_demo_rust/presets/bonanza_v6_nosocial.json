@@ -1,0 +1,45 @@
+{
+ "_about": "Control world of batch v6: presets/bonanza_v6.json with socialRange 0: foragers cannot see others eat (the social inputs stay at 0). Same food, same founders; evolution cannot use social information.",
+ "toxicRule": "none",
+ "toxicPeriod": 300,
+ "toxicHarm": 1,
+ "toxicRamp": 0,
+ "smellRange": 40,
+ "treePhaseJitter": 1.0,
+ "maxTrees": 300,
+ "minPath": 0,
+ "minIndirect": 0,
+ "addRecurrent": true,
+ "predMin": 0,
+ "predMax": 0,
+ "maxEnergy": 400,
+ "mateThreshold": 360,
+ "reproThreshold": 304,
+ "reproCost": 100,
+ "lifespan": 3000,
+ "species": [
+  {
+   "period": 0,
+   "duty": 1.0,
+   "max": 2,
+   "tau": 45,
+   "rot": 0
+  },
+  {
+   "period": 600,
+   "duty": 0.05,
+   "max": 10,
+   "tau": 4,
+   "rot": 2
+  },
+  {
+   "period": 800,
+   "duty": 0.04,
+   "max": 10,
+   "tau": 4,
+   "rot": 2
+  }
+ ],
+ "rewardSource": "meals",
+ "socialRange": 0
+}

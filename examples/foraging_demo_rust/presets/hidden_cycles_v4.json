@@ -1,0 +1,43 @@
+{
+  "_about": "Hidden-cycles world v4 (batch v4, README 'Batch v4', 2026-12-01). v3 (long lives: maxEnergy 400, reproduction from near-full energy, lifespan 3000) without predators, with more food (cycles 160 / 200 / 240 s ripe 25 %, max 6 fruits, 300 trees) and a hidden state that only learning during life can track: one tree species is toxic, and it changes every 300 s (toxicRule rotating). Measured over 30 simulated minutes, 2 seeds, night champions of v2night (foragers only): 220-280 foragers, no reseeding, mean life 140-160 s, top 10 % of the living older than 320-330 s. Without the extra food the same world falls to the reseeding floor (about 20 foragers).",
+  "toxicRule": "rotating",
+  "toxicPeriod": 300,
+  "toxicHarm": 1,
+  "toxicRamp": 0,
+  "smellRange": 70,
+  "treePhaseJitter": 1.0,
+  "maxTrees": 300,
+  "minPath": 0,
+  "minIndirect": 0,
+  "addRecurrent": true,
+  "predMin": 0,
+  "predMax": 0,
+  "maxEnergy": 400,
+  "mateThreshold": 360,
+  "reproThreshold": 304,
+  "reproCost": 100,
+  "lifespan": 3000,
+  "species": [
+    {
+      "period": 160,
+      "duty": 0.25,
+      "tau": 8,
+      "max": 6,
+      "rot": 4
+    },
+    {
+      "period": 200,
+      "duty": 0.25,
+      "tau": 8,
+      "max": 6,
+      "rot": 4
+    },
+    {
+      "period": 240,
+      "duty": 0.25,
+      "tau": 8,
+      "max": 6,
+      "rot": 4
+    }
+  ]
+}

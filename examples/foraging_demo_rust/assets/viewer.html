@@ -1,0 +1,720 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whisker Orchard — Snapshot Viewer</title>
+<style>
+:root {
+--void: #0e1311; --soil: #18211d; --panel: #141b18; --panel2: #1b2420;
+--line: #2b3732; --ink: #dde5de; --dim: #8b9a92; --accent: #f0b44c;
+--pos: #5cc8c0; --neg: #f08a4b; --warn: #e2685a;
+--font-ui: "Familjen Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+color-scheme: dark;
+}
+html, body { height: 100%; margin: 0; background: var(--void); color: var(--ink); font: 14px/1.4 var(--font-ui); overflow: hidden; }
+.app { height: 100dvh; display: grid; grid-template-rows: auto auto minmax(0, 1fr); padding: 8px 14px; box-sizing: border-box; gap: 6px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+h1 { font-size: 17px; font-weight: 600; margin: 0; white-space: nowrap; }
+h1 span { color: var(--accent); }
+button, select, input { font: inherit; color: var(--ink); }
+button, .filebtn { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
+button:hover, .filebtn:hover { border-color: var(--dim); }
+button.on { background: var(--accent); color: #1a1406; border-color: var(--accent); }
+select { background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; }
+.clock { font-family: var(--font-mono); font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.clock b { color: var(--ink); font-weight: 500; }
+.timeline { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+.track { position: relative; flex: 1; height: 28px; display: flex; align-items: center; cursor: pointer; }
+.track .rail { position: absolute; left: 6px; right: 6px; height: 3px; background: var(--line); border-radius: 2px; }
+.track .fill { position: absolute; left: 6px; height: 3px; background: var(--accent); border-radius: 2px; }
+.dot { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: var(--panel2); border: 2px solid var(--dim); transform: translate(-50%, -50%); transition: transform .1s, border-color .1s; }
+.dot:hover { transform: translate(-50%, -50%) scale(1.3); border-color: var(--ink); }
+.dot.on { background: var(--accent); border-color: #fff; transform: translate(-50%, -50%) scale(1.3); }
+.dot span { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-family: var(--font-mono); font-size: 10px; color: var(--dim); white-space: nowrap; pointer-events: none; }
+.dot.on span { color: var(--accent); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 8px; min-height: 0; }
+.stage { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--void); }
+#world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.hud { position: absolute; left: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; font-family: var(--font-mono); font-size: 11px; }
+.hud .row { display: flex; align-items: center; gap: 6px; background: rgba(14,19,17,0.82); padding: 2px 7px; border-radius: 4px; }
+.drop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; background: rgba(14,19,17,0.88); text-align: center; padding: 24px; }
+.drop.hidden { display: none; }
+aside { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { border: 0; border-radius: 0; background: transparent; padding: 8px 12px; color: var(--dim); border-bottom: 2px solid transparent; }
+.tabs button.on { color: var(--ink); border-bottom-color: var(--accent); background: transparent; }
+.pane { overflow-y: auto; padding: 10px 12px 18px; flex: 1; min-height: 0; }
+.pane h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); font-weight: 500; margin: 14px 0 6px; }
+.pane h2:first-child { margin-top: 2px; }
+.note { color: var(--dim); font-size: 12px; margin: 4px 0; }
+.kv { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 3px 10px; font-family: var(--font-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
+.kv span:nth-child(odd) { color: var(--dim); }
+.chip { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; }
+canvas.chart, canvas.brain { width: 100%; display: block; background: var(--soil); border-radius: 6px; border: 1px solid var(--line); }
+canvas.chart { cursor: pointer; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+td, th { padding: 3px 4px; text-align: left; border-bottom: 1px solid var(--line); }
+th { color: var(--dim); font-weight: 500; }
+td.num, th.num { font-family: var(--font-mono); text-align: right; }
+.btns { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; align-items: center; }
+.energy { height: 7px; background: var(--line); border-radius: 4px; overflow: hidden; margin: 6px 0; }
+.energy i { display: block; height: 100%; background: var(--accent); }
+@media (max-width: 900px) { main { grid-template-columns: 1fr; grid-template-rows: 1fr 48vh; } }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+<h1>Whisker <span>Orchard</span> <small style="color:var(--dim);font-weight:400">Viewer</small></h1>
+<div class="btns" style="margin:0">
+<button id="bReload" title="Refresh manifest.json from server">↻ Refresh</button>
+<label class="filebtn" title="Open snap_*.json files or a run folder offline">
+Open files…<input id="fileIn" type="file" multiple accept=".json" style="display:none">
+</label>
+<select id="colorSel" title="Colour agents by">
+<option value="lineage">Colour: Species</option>
+<option value="genome">Colour: Genome</option>
+<option value="energy">Colour: Energy</option>
+</select>
+<button id="bWhisk" class="on">Whiskers</button>
+<button id="bFit">Fit</button>
+</div>
+<div class="clock" id="clock">No snapshot loaded</div>
+</header>
+<div class="timeline">
+<button id="bPrev" title="Previous snapshot (←)">◀</button>
+<button id="bPlay" title="Play through snapshots (Space)">Play</button>
+<button id="bNext" title="Next snapshot (→)">▶</button>
+<div class="track" id="track">
+<div class="rail"></div>
+<div class="fill" id="trackFill" style="width:0%"></div>
+</div>
+<span class="clock" id="snapIdx">0 / 0</span>
+</div>
+<main>
+<div class="stage" id="stage">
+<canvas id="world"></canvas>
+<div class="hud" id="hud"></div>
+<div class="drop" id="drop">
+<div style="font-size:16px;font-weight:600">Load Whisker Orchard Snapshots</div>
+<div class="note" id="dropMsg">Run <code>whisker-orchard view --dir ./run_out</code> or drop <code>snap_*.json</code> files here.</div>
+</div>
+</div>
+<aside>
+<div class="tabs" id="tabs"></div>
+<div class="pane" id="pane"></div>
+</aside>
+</main>
+</div>
+<script>
+'use strict';
+const TAU = Math.PI * 2;
+const IN_LABELS = ['bias','energy','mouth','bump','clock','speed','T0','T1','T2','T3','F0','F1','F2','F3','A0','A1','A2','A3','partner','X0','X1','X2','X3','S0','S1','S2','good','bad','day','odorL','odorR','headS','headC'];
+const OUT_LABELS = ['fwd+','fwd-','left','right','eat','bite','repro','mate'];
+const TYPE_COLORS = ['#dde5de','#a97ae0','#8fc0ff','#4fb7a8','#f08a4b','#b8c27a','#c9a0ff','#ff6fae'];
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmtT = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+let entries = []; // [{file, t, data?}]
+let curIdx = -1;
+let snap = null;
+let linMap = new Map();
+let selAgentIdx = -1;
+let hlLineage = 0;
+let colorMode = 'lineage';
+let showWhiskers = true;
+let playing = false;
+let playTimer = null;
+let tab = 'Charts';
+const cv = document.getElementById('world'), ctx = cv.getContext('2d');
+let cam = { x: 0, y: 0, s: 1 }, dpr = 1;
+let habCv = null, habKey = '';
+function resize() {
+dpr = window.devicePixelRatio || 1;
+const r = cv.getBoundingClientRect();
+cv.width = Math.max(1, Math.round(r.width * dpr));
+cv.height = Math.max(1, Math.round(r.height * dpr));
+}
+function fitCamera() {
+if (!snap) return;
+resize();
+const w = cv.width / dpr, h = cv.height / dpr;
+const s = Math.min(w / snap.P.W, h / snap.P.H) * 0.96;
+cam.s = s; cam.x = snap.P.W / 2 - w / s / 2; cam.y = snap.P.H / 2 - h / s / 2;
+renderWorld();
+}
+const toWorld = (sx, sy) => ({ x: sx / cam.s + cam.x, y: sy / cam.s + cam.y });
+function moisture(x, y) {
+const Hb = snap.habitat; if (!Hb) return 0.5;
+const u = x / snap.P.W, v = y / snap.P.H;
+let m = 0.5 + 0.6 * ((u - 0.5) * Math.cos(Hb.th) + (v - 0.5) * Math.sin(Hb.th));
+for (const [bx, by, s, a] of Hb.bumps) m += a * Math.exp(-((u - bx) ** 2 + (v - by) ** 2) / (2 * s * s));
+return clamp(m, 0, 1);
+}
+function buildHabitat() {
+const key = snap.seed + ':' + snap.P.W + ':' + snap.P.H + ':' + (snap.habitat?.th ?? '');
+if (key === habKey && habCv) return;
+habKey = key;
+const nx = 160, ny = Math.max(10, Math.round(160 * snap.P.H / snap.P.W));
+habCv ||= document.createElement('canvas'); habCv.width = nx; habCv.height = ny;
+const g = habCv.getContext('2d'), im = g.createImageData(nx, ny);
+for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+const m = moisture((i + 0.5) / nx * snap.P.W, (j + 0.5) / ny * snap.P.H), k = (j * nx + i) * 4;
+im.data[k] = 175 - 140 * m; im.data[k+1] = 140 - 15 * m; im.data[k+2] = 70 + 80 * m; im.data[k+3] = 72;
+}
+g.putImageData(im, 0, 0);
+}
+function isDay() { return snap.P.dayPeriod <= 0 || (snap.t % snap.P.dayPeriod) < snap.P.dayPeriod / 2; }
+function isToxic(sp) {
+if (snap.species[sp]?.toxic) return true;
+if (snap.P.toxicRule === 'rotating') return (snap.rustState || snap.rust_state)?.toxic_sp === sp;
+if (snap.P.toxicRule === 'daynight') return sp === 0 ? !isDay() : sp === 1 ? isDay() : false;
+return false;
+}
+function inSeason(t) {
+const sp = snap.species[t.sp], per = t.own?.period ?? sp.period;
+if (per <= 0) return true;
+const ph = t.own?.phase ?? sp.phase, duty = t.own?.duty ?? sp.duty;
+const f = ((snap.t / per + ph) % 1 + 1) % 1;
+return f < duty;
+}
+function agentColor(a, alpha = 1) {
+if (colorMode === 'energy') { const e = clamp(a.energy / snap.P.maxEnergy, 0, 1); return `hsla(${30 + e * 150},70%,${35 + e * 30}%,${alpha})`; }
+const hue = colorMode === 'genome' ? a.g.body.hue : (linMap.get(a.lineage)?.hue ?? 0);
+return `hsla(${hue},65%,62%,${alpha})`;
+}
+function renderWorld() {
+if (!snap) return;
+const w = cv.width, h = cv.height, P = snap.P;
+ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#0e1311'; ctx.fillRect(0, 0, w, h);
+const s = cam.s * dpr; ctx.setTransform(s, 0, 0, s, -cam.x * s, -cam.y * s);
+ctx.fillStyle = '#18211d'; ctx.fillRect(0, 0, P.W, P.H);
+if (P.habitatOn && P.showHabitat && snap.habitat) { buildHabitat(); ctx.drawImage(habCv, 0, 0, P.W, P.H); }
+ctx.strokeStyle = 'rgba(255,255,255,0.035)'; ctx.lineWidth = 1 / cam.s; ctx.beginPath();
+for (let x = 100; x < P.W; x += 100) { ctx.moveTo(x, 0); ctx.lineTo(x, P.H); }
+for (let y = 100; y < P.H; y += 100) { ctx.moveTo(0, y); ctx.lineTo(P.W, y); }
+ctx.stroke();
+ctx.strokeStyle = '#3a4a42'; ctx.lineWidth = 2 / cam.s; ctx.strokeRect(0, 0, P.W, P.H);
+ctx.fillStyle = '#3b4440';
+for (const o of snap.rocks) { ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, TAU); ctx.fill(); }
+for (const t of snap.trees) {
+const col = snap.species[t.sp]?.color || '#888', seas = inSeason(t);
+ctx.globalAlpha = seas ? 0.28 : 0.1; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, TAU); ctx.fill();
+ctx.globalAlpha = seas ? 0.9 : 0.35; ctx.strokeStyle = col; ctx.lineWidth = 1.5 / cam.s + 0.5; ctx.stroke();
+ctx.globalAlpha = 1; ctx.fillStyle = t.age > 0.85 * t.life ? '#8a8a84' : '#5a4a38';
+ctx.beginPath(); ctx.arc(t.x, t.y, Math.max(2, t.r * 0.22), 0, TAU); ctx.fill();
+const nf = Math.floor(t.fruit); ctx.fillStyle = col;
+for (let i = 0; i < nf; i++) {
+const an = i / Math.max(nf, 1) * TAU + t.x * 0.01;
+ctx.beginPath(); ctx.arc(t.x + Math.cos(an) * t.r * 0.62, t.y + Math.sin(an) * t.r * 0.62, 2.6, 0, TAU); ctx.fill();
+}
+}
+for (const p of snap.pellets) {
+const r = 3 + Math.min(4, Math.sqrt(p.e) * 0.4);
+ctx.fillStyle = p.meat ? '#e0789a' : '#f0b44c';
+ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, TAU); ctx.fill();
+}
+const wAng = [-P.whiskAngOut, -P.whiskAngIn, P.whiskAngIn, P.whiskAngOut];
+const wLenF = [P.whiskLenOut, P.whiskLenIn, P.whiskLenIn, P.whiskLenOut];
+const wLenP = [P.predWhiskLenOut, P.predWhiskLenIn, P.predWhiskLenIn, P.predWhiskLenOut];
+const extras = (snap.rustState || snap.rust_state)?.agents_extra || [];
+const drawW = showWhiskers && cam.s > 0.3;
+snap.agents.forEach((a, idx) => {
+const pred = a.g.body.diet === 'pred';
+const r = pred ? P.predSize : P.bodySize;
+const dim = hlLineage && a.lineage !== hlLineage;
+const ex = extras[idx];
+if (drawW || idx === selAgentIdx) {
+const wL = pred ? wLenP : wLenF;
+ctx.lineWidth = (idx === selAgentIdx ? 1.6 : 1) / cam.s;
+for (let i = 0; i < 4; i++) {
+const th = a.ang + wAng[i], L = r + wL[i];
+const hit = ex && ex.w_hit[i] < L - 0.01;
+const wf = ex ? ex.w_f[i] : 0;
+ctx.strokeStyle = hit ? (wf === 3 ? 'rgba(255,90,90,0.95)' : wf === 1 ? 'rgba(240,180,76,0.95)' : wf === 2 ? 'rgba(230,120,200,0.9)' : 'rgba(220,230,220,0.8)') : `rgba(200,210,200,${dim ? 0.05 : 0.18})`;
+ctx.beginPath(); ctx.moveTo(a.x + Math.cos(th) * r, a.y + Math.sin(th) * r);
+ctx.lineTo(a.x + Math.cos(th) * L, a.y + Math.sin(th) * L); ctx.stroke();
+}
+}
+ctx.fillStyle = agentColor(a, dim ? 0.18 : 1);
+if (pred) {
+const R = r * 1.35, c = Math.cos(a.ang), s2 = Math.sin(a.ang);
+ctx.beginPath();
+ctx.moveTo(a.x + c * R * 1.25, a.y + s2 * R * 1.25);
+ctx.lineTo(a.x + Math.cos(a.ang + 2.45) * R, a.y + Math.sin(a.ang + 2.45) * R);
+ctx.lineTo(a.x - c * R * 0.35, a.y - s2 * R * 0.35);
+ctx.lineTo(a.x + Math.cos(a.ang - 2.45) * R, a.y + Math.sin(a.ang - 2.45) * R);
+ctx.closePath(); ctx.fill();
+ctx.strokeStyle = 'rgba(10,14,12,0.9)'; ctx.lineWidth = 1.2 / cam.s; ctx.stroke();
+} else {
+ctx.beginPath(); ctx.arc(a.x, a.y, r, 0, TAU); ctx.fill();
+}
+ctx.strokeStyle = 'rgba(10,14,12,0.85)'; ctx.lineWidth = 1.2 / cam.s;
+ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x + Math.cos(a.ang) * r, a.y + Math.sin(a.ang) * r); ctx.stroke();
+});
+if (selAgentIdx >= 0 && snap.agents[selAgentIdx]) {
+const a = snap.agents[selAgentIdx], r = a.g.body.diet === 'pred' ? P.predSize : P.bodySize;
+ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 / cam.s;
+ctx.beginPath(); ctx.arc(a.x, a.y, r + 6, 0, TAU); ctx.stroke();
+const e = clamp(a.energy / P.maxEnergy, 0, 1);
+ctx.strokeStyle = '#f0b44c'; ctx.lineWidth = 3 / cam.s;
+ctx.beginPath(); ctx.arc(a.x, a.y, r + 10, -Math.PI / 2, -Math.PI / 2 + e * TAU); ctx.stroke();
+}
+if (P.dayPeriod > 0 && P.toxicRule !== 'none' && !isDay()) {
+ctx.fillStyle = 'rgba(8,10,30,0.28)'; ctx.fillRect(0, 0, P.W, P.H);
+}
+}
+function renderHUD() {
+if (!snap) return;
+const np = snap.agents.filter(a => a.g.body.diet === 'pred').length;
+const spAlive = snap.lineages.filter(l => l.alive > 0).length;
+const fruit = snap.trees.reduce((s, t) => s + Math.floor(t.fruit), 0);
+document.getElementById('clock').innerHTML =
+`t <b>${fmtT(snap.t)}</b> · foragers <b>${snap.agents.length - np}</b> · predators <b>${np}</b> · kills <b>${snap.kills}</b> · species <b>${spAlive}</b> · trees <b>${snap.trees.length}</b> · fruit <b>${fruit}</b> · births <b>${snap.births}</b> · deaths <b>${snap.deaths}</b>`;
+document.getElementById('hud').innerHTML =
+(snap.P.toxicRule !== 'none' && snap.P.dayPeriod > 0 ? `<div class="row">${isDay() ? 'day' : 'night'}</div>` : '') +
+snap.species.map((sp, i) => {
+const n = snap.trees.filter(t => t.sp === i).length;
+return `<div class="row"><span class="chip" style="background:${sp.color}"></span>${esc(sp.name)} ×${n}${isToxic(i) ? ' <span style="color:var(--warn)">toxic</span>' : ''}</div>`;
+}).join('');
+}
+// ---------- 3D Brain View ----------
+let brainView = null, brainCell = -1;
+function makeBrain3D(canvas, brain) {
+const v = { yaw: -0.6, pitch: 0.45, zoom: 1 };
+let dragging = false, lx = 0, ly = 0, moved = 0;
+const proj = (x, y, z, w, hh) => {
+const px = x - 0.5, py = y - 0.5, pz = z - 0.5;
+const cy = Math.cos(v.yaw), sy = Math.sin(v.yaw), cp = Math.cos(v.pitch), sp = Math.sin(v.pitch);
+const rx = px * cy - py * sy, ry = px * sy + py * cy;
+const ry2 = ry * cp - pz * sp, rz2 = ry * sp + pz * cp;
+const sc = Math.min(w, hh) * 0.62 * v.zoom / (1 + ry2 * 0.5);
+return [w / 2 + rx * sc, hh / 2 - rz2 * sc, ry2];
+};
+const draw = () => {
+const d = window.devicePixelRatio || 1, r = canvas.getBoundingClientRect(), w = r.width, hh = 340;
+canvas.width = Math.round(w * d); canvas.height = Math.round(hh * d);
+const g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, hh);
+g.strokeStyle = 'rgba(221,229,222,0.12)'; g.beginPath();
+for (const [a, b] of [[[0,0,0],[1,0,0]],[[0,1,0],[1,1,0]],[[0,0,1],[1,0,1]],[[0,1,1],[1,1,1]],[[0,0,0],[0,1,0]],[[1,0,0],[1,1,0]],[[0,0,1],[0,1,1]],[[1,0,1],[1,1,1]],[[0,0,0],[0,0,1]],[[1,0,0],[1,0,1]],[[0,1,0],[0,1,1]],[[1,1,0],[1,1,1]]]) {
+const p = proj(...a, w, hh), q = proj(...b, w, hh); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]);
+}
+g.stroke();
+const P2 = []; for (let i = 0; i < brain.n; i++) P2.push(proj(brain.x[i], brain.y[i], brain.z[i], w, hh));
+for (let n = 0; n < brain.nx.length; n++) {
+const p = brain.np[n]; if (p < 0) continue;
+const a = proj(brain.nx[p], brain.ny[p], brain.nz[p], w, hh), b = proj(brain.nx[n], brain.ny[n], brain.nz[n], w, hh);
+g.strokeStyle = 'rgba(240,180,76,0.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.stroke();
+}
+for (let k = 0; k < brain.pre.length; k++) {
+const a = brain.pre[k], b = brain.post[k], wv = brain.w[k], w0 = brain.w0[k];
+const hl = a === brainCell || b === brainCell;
+const changed = brain.plastic[k] && Math.abs(wv - w0) > Math.max(20, 0.1 * Math.abs(w0));
+const al = hl ? 0.9 : Math.min(0.45, 0.06 + Math.abs(wv) / 1500);
+g.strokeStyle = changed ? 'rgba(232,224,112,0.95)' : (wv >= 0 ? `rgba(92,200,192,${al})` : `rgba(240,138,75,${al})`);
+g.lineWidth = changed ? 2 : (hl ? 1.6 : 0.8);
+g.beginPath(); g.moveTo(P2[a][0], P2[a][1]); g.lineTo(P2[b][0], P2[b][1]); g.stroke();
+}
+const ord = [...Array(brain.n).keys()].sort((i, j) => P2[j][2] - P2[i][2]);
+g.font = '10px "JetBrains Mono", monospace'; g.textBaseline = 'middle';
+for (const i of ord) {
+const p = P2[i], role = brain.role[i], R = role ? 5 : 4;
+g.fillStyle = role === 1 ? '#5cc8c0' : role === 2 ? '#f0b44c' : TYPE_COLORS[(brain.typ[i] | 0) % TYPE_COLORS.length];
+g.globalAlpha = 0.35 + 0.65 / (1 + Math.max(0, p[2]) * 1.2);
+g.beginPath(); g.arc(p[0], p[1], R, 0, TAU); g.fill(); g.globalAlpha = 1;
+if (role === 0 && brain.sign[i] < 0) { g.fillStyle = '#141b18'; g.fillRect(p[0] - 2, p[1] - 0.75, 4, 1.5); }
+if (i === brainCell) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], R + 4, 0, TAU); g.stroke(); }
+if (role) {
+g.fillStyle = 'rgba(221,229,222,0.85)'; g.textAlign = role === 1 ? 'right' : 'left';
+g.fillText(role === 1 ? IN_LABELS[brain.io[i]] : OUT_LABELS[brain.io[i]], p[0] + (role === 1 ? -8 : 8), p[1]);
+}
+}
+};
+canvas.onpointerdown = e => { dragging = true; lx = e.clientX; ly = e.clientY; moved = 0; canvas.setPointerCapture(e.pointerId); };
+canvas.onpointermove = e => {
+if (!dragging) return;
+const dx = e.clientX - lx, dy = e.clientY - ly; lx = e.clientX; ly = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+v.yaw += dx * 0.01; v.pitch = clamp(v.pitch + dy * 0.01, -1.5, 1.5); draw();
+};
+canvas.onpointerup = e => {
+dragging = false;
+if (moved < 6) {
+const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+let best = -1, bd = 16;
+for (let i = 0; i < brain.n; i++) {
+const q = proj(brain.x[i], brain.y[i], brain.z[i], r.width, 340);
+const dd = Math.hypot(q[0] - mx, q[1] - my);
+if (dd < bd) { bd = dd; best = i; }
+}
+brainCell = best; renderPane();
+}
+};
+canvas.onwheel = e => { e.preventDefault(); v.zoom = clamp(v.zoom * Math.exp(-e.deltaY * 0.0015), 0.4, 6); draw(); };
+draw();
+}
+// ---------- Side Panel ----------
+const TABS = ['Charts', 'Species', 'Agent & Brain', 'Snapshots'];
+const tabsEl = document.getElementById('tabs'), pane = document.getElementById('pane');
+TABS.forEach(t => {
+const b = document.createElement('button'); b.textContent = t;
+b.onclick = () => { tab = t; updateTabs(); renderPane(); };
+tabsEl.appendChild(b);
+});
+function updateTabs() { [...tabsEl.children].forEach(b => b.className = b.textContent === tab ? 'on' : ''); }
+function getFullHistory() {
+// Use the latest loaded snapshot's history if available, else current snap's history
+for (let i = entries.length - 1; i >= 0; i--) {
+if (entries[i].data?.history?.length) return entries[i].data.history;
+}
+return snap?.history || [];
+}
+function drawChartBase(canvas, hh, Hs, drawFn) {
+const d = window.devicePixelRatio || 1, r = canvas.getBoundingClientRect(), w = r.width;
+canvas.width = Math.round(w * d); canvas.height = Math.round(hh * d);
+const g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0);
+if (Hs.length < 2) return;
+const t0 = Hs[0].t, t1 = Hs[Hs.length - 1].t;
+const X = t => 30 + (t - t0) / Math.max(1e-6, t1 - t0) * (w - 38);
+drawFn(g, w, hh, X, t0, t1);
+// Playhead line for current snapshot
+if (snap) {
+const px = X(snap.t);
+g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 1.2; g.setLineDash([3, 3]);
+g.beginPath(); g.moveTo(px, 4); g.lineTo(px, hh - 14); g.stroke(); g.setLineDash([]);
+}
+canvas.onclick = e => {
+const cr = canvas.getBoundingClientRect(), mx = e.clientX - cr.left;
+const tClick = t0 + clamp((mx - 30) / Math.max(1, cr.width - 38), 0, 1) * (t1 - t0);
+let best = 0, bd = Infinity;
+entries.forEach((en, i) => { const dd = Math.abs(en.t - tClick); if (dd < bd) { bd = dd; best = i; } });
+selectSnapshot(best);
+};
+}
+function renderPane() {
+pane.innerHTML = '';
+if (!snap) { pane.innerHTML = '<p class="note">Load snapshots to inspect the simulation.</p>'; return; }
+if (tab === 'Charts') {
+const Hs = getFullHistory();
+pane.innerHTML = `<h2>Population by species (click chart to jump)</h2>
+<canvas class="chart" id="cPop" style="height:170px"></canvas>
+<h2>Food and brains (scaled per series)</h2>
+<canvas class="chart" id="cFood" style="height:120px"></canvas>
+<p class="note"><span style="color:#f0b44c">fruit</span> · <span style="color:#5cc8c0">energy</span> · <span style="color:#a97ae0">synapses</span> · <span style="color:#dde5de">gen</span> · <span style="color:#8fc0ff">foragers</span> · <span style="color:#ff6f6f">predators</span> · <span style="color:#ff6fae">DA cells</span> · <span style="color:#e8e070">learned syn</span></p>
+<h2>Trees per species</h2>
+<canvas class="chart" id="cTree" style="height:100px"></canvas>
+<h2>Brain complexity</h2>
+<canvas class="chart" id="cCx" style="height:110px"></canvas>
+<p class="note"><span style="color:#f0b44c">cells on path</span> · <span style="color:#5cc8c0">indirect motor share</span> · <span style="color:#e0789a">agents with loops</span></p>`;
+// Stacked population chart
+drawChartBase(document.getElementById('cPop'), 170, Hs, (g, w, hh, X, t0, t1) => {
+const maxN = Math.max(1, ...Hs.map(s => s.n));
+const Y = v => hh - 16 - v / maxN * (hh - 26);
+const ids = [...snap.lineages].sort((a, b) => b.peak - a.peak).slice(0, 10).map(l => l.id);
+const base = new Float64Array(Hs.length);
+for (const id of [...ids, -1]) {
+const L = linMap.get(id);
+const top = Hs.map((s, i) => base[i] + (id === -1 ? s.n - ids.reduce((a, k) => a + (s.by[k] || 0), 0) : (s.by[id] || 0)));
+g.beginPath();
+Hs.forEach((s, i) => { const x = X(s.t), y = Y(top[i]); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+for (let i = Hs.length - 1; i >= 0; i--) g.lineTo(X(Hs[i].t), Y(base[i]));
+g.closePath();
+g.fillStyle = id === -1 ? 'rgba(139,154,146,0.45)' : `hsla(${L.hue},65%,62%,${hlLineage && hlLineage !== id ? 0.2 : 0.85})`;
+g.fill();
+top.forEach((v, i) => base[i] = v);
+}
+g.fillStyle = '#8b9a92'; g.font = '10px "JetBrains Mono", monospace';
+g.textAlign = 'right'; g.textBaseline = 'middle'; g.fillText(String(maxN), 26, Y(maxN)); g.fillText('0', 26, Y(0));
+g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillText(fmtT(t0), 30, hh - 2);
+g.textAlign = 'right'; g.fillText(fmtT(t1), w - 8, hh - 2);
+});
+// Food & brains chart
+drawChartBase(document.getElementById('cFood'), 120, Hs, (g, w, hh, X) => {
+const lines = [['fruit','#f0b44c'],['e','#5cc8c0'],['syn','#a97ae0'],['gen','#dde5de'],['prey','#8fc0ff'],['pred','#ff6f6f'],['da','#ff6fae'],['learn','#e8e070']];
+for (const [k, col] of lines) {
+const mx = Math.max(1e-6, ...Hs.map(s => s[k] || 0));
+g.strokeStyle = col; g.lineWidth = 1.3; g.beginPath();
+Hs.forEach((s, i) => { const x = X(s.t), y = hh - 12 - (s[k] || 0) / mx * (hh - 22); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+g.stroke();
+}
+});
+// Trees per species
+drawChartBase(document.getElementById('cTree'), 100, Hs.filter(s => s.tr), (g, w, hh, X) => {
+const H2 = Hs.filter(s => s.tr), mx = Math.max(1, ...H2.flatMap(s => s.tr));
+g.fillStyle = '#8b9a92'; g.font = '10px "JetBrains Mono", monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
+g.fillText(String(mx), 26, 8); g.fillText('0', 26, hh - 8);
+snap.species.forEach((sp, k) => {
+g.strokeStyle = sp.color; g.lineWidth = 1.4; g.beginPath();
+H2.forEach((s, i) => { const x = X(s.t), y = hh - 8 - (s.tr[k] || 0) / mx * (hh - 16); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+g.stroke();
+});
+});
+// Brain complexity
+drawChartBase(document.getElementById('cCx'), 110, Hs, (g, w, hh, X) => {
+const series = [['integ','#f0b44c', Math.max(1, ...Hs.map(s => s.integ || 0))], ['indir','#5cc8c0', 1], ['recur','#e0789a', 1]];
+g.fillStyle = '#8b9a92'; g.font = '10px "JetBrains Mono", monospace'; g.textAlign = 'right'; g.textBaseline = 'middle';
+g.fillText('1', 26, 10); g.fillText('0', 26, hh - 10);
+for (const [k, col, mx] of series) {
+g.strokeStyle = col; g.lineWidth = 1.4; g.beginPath();
+Hs.forEach((s, i) => { const x = X(s.t), y = hh - 10 - (s[k] || 0) / mx * (hh - 20); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+g.stroke();
+}
+});
+} else if (tab === 'Species') {
+const alive = snap.lineages.filter(l => l.alive > 0).sort((a, b) => b.alive - a.alive);
+pane.innerHTML = `<h2>Living species (${alive.length})</h2>
+<table><tr><th>Species</th><th class="num">alive</th><th class="num">peak</th><th class="num">gen</th><th></th></tr>
+${alive.map(L => `<tr><td><span class="chip" style="background:hsl(${L.hue},65%,62%)"></span> ${esc(L.name)}${L.diet === 'pred' ? ' ▲' : ''}</td>
+<td class="num">${L.alive}</td><td class="num">${L.peak}</td><td class="num">${L.maxGen}</td>
+<td><button data-hl="${L.id}">${hlLineage === L.id ? 'unmark' : 'mark'}</button> <button data-best="${L.id}">best</button></td></tr>`).join('')}
+</table>
+<h2>Phylogenetic tree</h2><div id="phylo"></div>`;
+pane.onclick = e => {
+const b = e.target.closest('button'); if (!b) return;
+if (b.dataset.hl) { hlLineage = hlLineage === +b.dataset.hl ? 0 : +b.dataset.hl; renderWorld(); renderPane(); }
+if (b.dataset.best) {
+const lid = +b.dataset.best; let best = -1, bs = -1;
+snap.agents.forEach((a, i) => { if (a.lineage === lid) { const sc = a.kids + a.energy / 100; if (sc > bs) { bs = sc; best = i; } } });
+if (best >= 0) { selAgentIdx = best; brainCell = -1; tab = 'Agent & Brain'; updateTabs(); renderWorld(); renderPane(); }
+}
+};
+const keep = new Set(snap.lineages.filter(l => l.alive > 0 || l.peak >= 3).map(l => l.id));
+for (const id of [...keep]) { let L = linMap.get(id); while (L && L.parent) { keep.add(L.parent); L = linMap.get(L.parent); } }
+const kids = new Map();
+for (const L of snap.lineages) if (keep.has(L.id)) { const k = L.parent && keep.has(L.parent) ? L.parent : 0; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(L); }
+const lines = []; const walk = (k, d) => { for (const L of (kids.get(k) || []).sort((a, b) => a.born - b.born)) { lines.push([L, d]); if (d < 25) walk(L.id, d + 1); } };
+walk(0, 0);
+document.getElementById('phylo').innerHTML = lines.slice(0, 300).map(([L, d]) =>
+`<div style="padding-left:${Math.min(d, 12) * 12}px;${L.alive ? '' : 'opacity:0.45'}"><span class="chip" style="background:hsl(${L.hue},65%,62%)"></span> ${esc(L.name)} <span class="note">${L.parent ? fmtT(L.born) + ' · ' : ''}${L.alive ? L.alive + ' alive' : 'extinct'} · peak ${L.peak}</span></div>`).join('');
+} else if (tab === 'Agent & Brain') {
+if (selAgentIdx < 0 || !snap.agents[selAgentIdx]) {
+pane.innerHTML = `<h2>Selected agent</h2><p class="note">Click any agent on the map to inspect its stats and 3D brain.</p>
+<div class="btns"><button id="bRich">Richest agent</button><button id="bOld">Oldest agent</button><button id="bKids">Most offspring</button></div>`;
+if (snap.agents.length) {
+const pick = fn => { let bi = 0; snap.agents.forEach((a, i) => { if (fn(a) > fn(snap.agents[bi])) bi = i; }); selAgentIdx = bi; brainCell = -1; renderWorld(); renderPane(); };
+document.getElementById('bRich').onclick = () => pick(a => a.energy);
+document.getElementById('bOld').onclick = () => pick(a => a.age);
+document.getElementById('bKids').onclick = () => pick(a => a.kids);
+}
+return;
+}
+const a = snap.agents[selAgentIdx], L = linMap.get(a.lineage), ex = (snap.rustState || snap.rust_state)?.agents_extra?.[selAgentIdx], br = ex?.brain;
+pane.innerHTML = `<h2>Agent #${a.id} (${a.g.body.diet === 'pred' ? 'predator' : 'forager'})</h2>
+<div class="kv">
+<span>species</span><span><i class="chip" style="background:hsl(${L?.hue ?? 0},65%,62%)"></i> ${esc(L?.name ?? '?')}</span>
+<span>gen</span><span>${a.gen}</span>
+<span>energy</span><span>${a.energy.toFixed(1)}</span>
+<span>age</span><span>${a.age.toFixed(0)} s</span>
+<span>offspring</span><span>${a.kids}</span>
+<span>eaten</span><span>${a.eaten}</span>
+<span>kills</span><span>${a.kills}</span>
+<span>eta</span><span>${(a.g.body.eta || 0).toFixed(2)}</span>
+${br ? `<span>cells</span><span>${br.n} (${br.cx_integ} on path)</span>
+<span>synapses</span><span>${br.pre.length} (${br.n_plastic} plastic)</span>
+<span>DA cells</span><span>${br.n_da}</span>
+<span>learned</span><span>${br.n_changed} syn changed</span>
+<span>indirect</span><span>${(br.cx_indir * 100).toFixed(0)} %</span>
+<span>loops</span><span>${br.cx_recur} cells</span>` : ''}
+</div>
+<div class="energy"><i style="width:${clamp(a.energy / snap.P.maxEnergy, 0, 1) * 100}%"></i></div>
+<h2>3D Brain (drag to rotate, wheel to zoom, click a cell)</h2>
+${br ? `<canvas class="brain" id="brainCv" style="height:340px"></canvas>
+<p class="note">Teal: sensors · amber: motors · blue: excitatory · orange: inhibitory · pink: dopamine · yellow edges: synapses modified by learning since birth.</p>
+<div id="cellInfo"></div>` : '<p class="note">No 3D brain data in this snapshot.</p>'}`;
+if (br) {
+makeBrain3D(document.getElementById('brainCv'), br);
+if (brainCell >= 0 && brainCell < br.n) {
+const cname = i => br.role[i] === 1 ? 'in:' + IN_LABELS[br.io[i]] : br.role[i] === 2 ? 'out:' + OUT_LABELS[br.io[i]] : '#' + i;
+const ins = [], outs = [];
+for (let k = 0; k < br.pre.length; k++) {
+if (br.post[k] === brainCell) ins.push(`${cname(br.pre[k])} (w=${br.w[k]}${br.w[k] !== br.w0[k] ? ', init ' + br.w0[k] : ''})`);
+if (br.pre[k] === brainCell) outs.push(`${cname(br.post[k])} (w=${br.w[k]}${br.w[k] !== br.w0[k] ? ', init ' + br.w0[k] : ''})`);
+}
+document.getElementById('cellInfo').innerHTML = `<h2>Cell ${cname(brainCell)} (type ${br.typ[brainCell]}, ${br.sign[brainCell] < 0 ? 'inh' : 'exc'})</h2>
+<p class="note"><b>Inputs (${ins.length}):</b> ${esc(ins.slice(0, 12).join(', ') || 'none')}</p>
+<p class="note"><b>Outputs (${outs.length}):</b> ${esc(outs.slice(0, 12).join(', ') || 'none')}</p>`;
+}
+}
+} else if (tab === 'Snapshots') {
+pane.innerHTML = `<h2>Saved snapshots (${entries.length})</h2>
+<table><tr><th>#</th><th>Time</th><th class="num">Pop</th><th class="num">Pred</th><th class="num">Sp</th><th class="num">Trees</th></tr>
+${entries.map((e, i) => `<tr data-si="${i}" style="cursor:pointer;${i === curIdx ? 'background:rgba(240,180,76,0.18)' : ''}">
+<td>${i + 1}</td><td class="num">${fmtT(e.t)}</td><td class="num">${e.agents ?? '–'}</td><td class="num">${e.predators ?? '–'}</td><td class="num">${e.species ?? '–'}</td><td class="num">${e.trees ?? '–'}</td></tr>`).join('')}
+</table>
+<h2>Export / Resume</h2>
+<p class="note">Current file: <code>${esc(entries[curIdx]?.file || '')}</code><br>
+Resume Rust from this snapshot:<br><code>whisker-orchard run --resume ${esc(entries[curIdx]?.file || 'latest')}</code></p>
+<div class="btns"><button id="bDl">Download current snapshot .json</button></div>
+<p class="note">This file can also be loaded directly in the original <b>Whisker Orchard.html</b> (Save tab → Load file).</p>`;
+pane.querySelectorAll('tr[data-si]').forEach(tr => tr.onclick = () => selectSnapshot(+tr.dataset.si));
+document.getElementById('bDl').onclick = () => {
+const blob = new Blob([JSON.stringify(snap)], { type: 'application/json' });
+const u = URL.createObjectURL(blob);
+const a = document.createElement('a'); a.href = u; a.download = entries[curIdx]?.file || `snap_t${Math.floor(snap.t)}.json`;
+document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+};
+}
+}
+// ---------- Timeline & Loading ----------
+function renderTimeline() {
+const track = document.getElementById('track');
+track.querySelectorAll('.dot').forEach(d => d.remove());
+if (!entries.length) {
+document.getElementById('snapIdx').textContent = '0 / 0';
+document.getElementById('trackFill').style.width = '0%';
+return;
+}
+const t0 = entries[0].t, t1 = entries[entries.length - 1].t, span = Math.max(1e-6, t1 - t0);
+entries.forEach((e, i) => {
+const pct = entries.length === 1 ? 50 : ((e.t - t0) / span) * 100;
+const d = document.createElement('div');
+d.className = 'dot' + (i === curIdx ? ' on' : '');
+d.style.left = `calc(6px + (100% - 12px) * ${pct / 100})`;
+d.title = `#${i + 1}: t = ${fmtT(e.t)} (${e.file})`;
+d.innerHTML = `<span>${fmtT(e.t)}</span>`;
+d.onclick = ev => { ev.stopPropagation(); selectSnapshot(i); };
+track.appendChild(d);
+});
+const curPct = entries.length <= 1 ? 0 : ((entries[curIdx].t - t0) / span) * 100;
+document.getElementById('trackFill').style.width = `calc((100% - 12px) * ${curPct / 100})`;
+document.getElementById('snapIdx').textContent = `${curIdx + 1} / ${entries.length}`;
+}
+async function selectSnapshot(idx, retried) {
+if (idx < 0 || idx >= entries.length) return;
+const e = entries[idx];
+if (!e.data) {
+let data = null;
+try { const res = await fetch(e.file, { cache: 'no-store' }); if (res.ok) data = await res.json(); } catch (_) {}
+if (!data) {
+// a running `whisker-orchard run` pruned this snapshot after the list was read: reload the list, take the nearest in time
+if (retried || !(await reloadManifest()) || !entries.length) return;
+let j = 0;
+for (let k = 1; k < entries.length; k++) if (Math.abs(entries[k].t - e.t) < Math.abs(entries[j].t - e.t)) j = k;
+return selectSnapshot(j, true);
+}
+e.data = data;
+}
+curIdx = idx;
+const firstLoad = !snap;
+snap = e.data;
+linMap = new Map(snap.lineages.map(l => [l.id, l]));
+if (selAgentIdx >= snap.agents.length) selAgentIdx = -1;
+document.getElementById('drop').classList.add('hidden');
+if (firstLoad) fitCamera(); else renderWorld();
+renderHUD(); renderTimeline(); renderPane();
+}
+async function reloadManifest() {
+try {
+const res = await fetch('manifest.json', { cache: 'no-store' });
+if (!res.ok) return false;
+const m = await res.json(), have = new Map(entries.map(x => [x.file, x.data]));
+entries = m.snapshots.map(s => ({ ...s, data: have.get(s.file) || null }));
+return true;
+} catch (_) { return false; }
+}
+async function loadFromServer() {
+try {
+const res = await fetch('manifest.json');
+if (!res.ok) throw new Error('HTTP ' + res.status);
+const m = await res.json();
+entries = m.snapshots.map(s => ({ ...s, data: null }));
+if (entries.length) {
+// Pre-load the latest snapshot first so full history is immediately available
+const lastIdx = entries.length - 1;
+await selectSnapshot(curIdx >= 0 && curIdx < entries.length ? curIdx : lastIdx);
+}
+} catch (err) {
+document.getElementById('dropMsg').innerHTML =
+'Could not fetch <code>manifest.json</code> (if opened via <code>file://</code>, use <b>Open files…</b> above or drag &amp; drop <code>snap_*.json</code> files here, or run <code>whisker-orchard view --dir ./run_out</code>).';
+}
+}
+async function loadLocalFiles(fileList) {
+const loaded = [];
+for (const f of fileList) {
+if (!f.name.endsWith('.json') || f.name === 'manifest.json') continue;
+try {
+const data = JSON.parse(await f.text());
+if (data.v >= 3 && Array.isArray(data.agents)) {
+const pred = data.agents.filter(a => a.g.body.diet === 'pred').length;
+const sp = data.lineages.filter(l => l.alive > 0).length;
+loaded.push({ file: f.name, t: data.t, agents: data.agents.length, predators: pred, species: sp, trees: data.trees.length, data });
+}
+} catch (_) {}
+}
+if (!loaded.length) return;
+loaded.sort((a, b) => a.t - b.t);
+entries = loaded;
+await selectSnapshot(entries.length - 1);
+}
+// ---------- Canvas Pan / Zoom / Pick ----------
+let drag = null;
+cv.addEventListener('pointerdown', e => {
+cv.setPointerCapture(e.pointerId);
+const r = cv.getBoundingClientRect();
+drag = { sx: e.clientX - r.left, sy: e.clientY - r.top, moved: 0 };
+});
+cv.addEventListener('pointermove', e => {
+if (!drag) return;
+const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+const dx = sx - drag.sx, dy = sy - drag.sy;
+drag.sx = sx; drag.sy = sy; drag.moved += Math.abs(dx) + Math.abs(dy);
+cam.x -= dx / cam.s; cam.y -= dy / cam.s;
+renderWorld();
+});
+cv.addEventListener('pointerup', e => {
+if (!drag) return;
+const moved = drag.moved; drag = null;
+if (moved < 6 && snap) {
+const r = cv.getBoundingClientRect(), p = toWorld(e.clientX - r.left, e.clientY - r.top);
+let best = -1, bd = 1e9;
+snap.agents.forEach((a, i) => {
+const rad = a.g.body.diet === 'pred' ? snap.P.predSize : snap.P.bodySize;
+const d = Math.hypot(a.x - p.x, a.y - p.y);
+if (d < rad + 8 / cam.s && d < bd) { bd = d; best = i; }
+});
+selAgentIdx = best; brainCell = -1;
+if (best >= 0) { tab = 'Agent & Brain'; updateTabs(); }
+renderWorld(); renderPane();
+}
+});
+cv.addEventListener('wheel', e => {
+e.preventDefault();
+const r = cv.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top;
+const before = toWorld(sx, sy);
+cam.s = clamp(cam.s * Math.exp(-e.deltaY * 0.0015), 0.1, 8);
+cam.x = before.x - sx / cam.s; cam.y = before.y - sy / cam.s;
+renderWorld();
+}, { passive: false });
+// ---------- Controls & Events ----------
+function togglePlay() {
+playing = !playing;
+const b = document.getElementById('bPlay');
+b.textContent = playing ? 'Pause' : 'Play'; b.className = playing ? 'on' : '';
+clearInterval(playTimer);
+if (playing && entries.length > 1) {
+playTimer = setInterval(() => selectSnapshot((curIdx + 1) % entries.length), 900);
+}
+}
+document.getElementById('bPlay').onclick = togglePlay;
+document.getElementById('bPrev').onclick = () => selectSnapshot(Math.max(0, curIdx - 1));
+document.getElementById('bNext').onclick = () => selectSnapshot(Math.min(entries.length - 1, curIdx + 1));
+document.getElementById('bReload').onclick = loadFromServer;
+document.getElementById('bFit').onclick = fitCamera;
+document.getElementById('bWhisk').onclick = e => { showWhiskers = !showWhiskers; e.target.className = showWhiskers ? 'on' : ''; renderWorld(); };
+document.getElementById('colorSel').onchange = e => { colorMode = e.target.value; renderWorld(); };
+document.getElementById('fileIn').onchange = e => loadLocalFiles(e.target.files);
+const stg = document.getElementById('stage');
+stg.ondragover = e => e.preventDefault();
+stg.ondrop = e => { e.preventDefault(); loadLocalFiles(e.dataTransfer.files); };
+document.addEventListener('keydown', e => {
+if (e.key === 'ArrowLeft') selectSnapshot(Math.max(0, curIdx - 1));
+else if (e.key === 'ArrowRight') selectSnapshot(Math.min(entries.length - 1, curIdx + 1));
+else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+});
+new ResizeObserver(() => { resize(); renderWorld(); }).observe(stg);
+updateTabs();
+loadFromServer();
+</script>
+</body>
+</html>

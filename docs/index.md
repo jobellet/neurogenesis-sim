@@ -121,6 +121,7 @@ stages are young and their API may still change (see
 getting-started/installation
 getting-started/quickstart
 getting-started/playground
+demos
 getting-started/concepts
 ```
 

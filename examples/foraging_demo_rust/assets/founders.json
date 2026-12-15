@@ -1,0 +1,5365 @@
+{
+ "format": "whisker-orchard-founders",
+ "version": 6,
+ "note": "Brains grown only by development: progenitor domains, morphogen gradients and expression thresholds (fates), axon guidance (midline crossing set by a guidance gene, anisotropic target zones), random convergence onto Kenyon-like cells, dopamine neurons (tonic firing, bursts after good taste, pauses after toxic taste) gating plastic Kenyon -> eat synapses. No wiring by hand. Selection: 60 min of evolution under day/night toxicity (world seeds 7 and 11), then each genome grown as a clonal population of 30 (no mutation, 5 min, world seeds 31 and 32) and tested with learning switched off (world seeds 61 and 62). Version 3 (2026-11-30): same genomes; learning now uses eligibility traces (learning gain 4000). Version 4: the learning rule is a reward-modulated covariance rule; the Grown learners play before birth (motor_babbling, genes start low); an obligatory floor (2 dopamine neurons, 10 plastic synapses, learning rate 0.1) applies to offspring. Version 5 (2026-11-30): no body genes; every agent of a species has the same body (Life tab), and brain upkeep is the same for every brain, so fitness depends on the brain only. Version 6 (2026-11-30): Grown fast eaters removed (their brains have about 1.5 dopamine cells and 2 plastic synapses, so none reaches the obligatory floor); mating and new species at genetic distance 0.2.",
+ "world": {
+  "toxicRule": "daynight",
+  "dayPeriod": 60,
+  "toxicHarm": 1,
+  "toxicRamp": 0,
+  "regrowMul": 1.5,
+  "predMetab": 0.6,
+  "predBiteRate": 80,
+  "predBiteEff": 0.8,
+  "mutRate": 2,
+  "mutW": 0.08,
+  "mutSd": 0.06,
+  "minPath": 6,
+  "minIndirect": 0.6,
+  "cellCost": 0,
+  "synCost": 0,
+  "spikeCost": 0,
+  "learnScale": 4000,
+  "plastTau": 300,
+  "daBurstMax": 2,
+  "daDipGain": 3,
+  "rewardFallback": false,
+  "allowByHand": false,
+  "mutAddSyn": 0,
+  "mutDelSyn": 0,
+  "mutAddNode": 0,
+  "mutDelNode": 0,
+  "eligTau": 2,
+  "homeoRate": 0.5,
+  "istdp": 1,
+  "achGain": 1,
+  "htGain": 0.3,
+  "smellRange": 150,
+  "toxicDelay": 0,
+  "fixedPipeline": true,
+  "floorDA": 2,
+  "floorPlastic": 10,
+  "floorEta": 0.1,
+  "avgTau": 1,
+  "brainUpkeep": 0.6,
+  "mateMaxDist": 0.2,
+  "speciesDist": 0.2
+ },
+ "lineages": [
+  {
+   "name": "Grown foragers",
+   "count": 16,
+   "origin": "evolved 60 min (world seed 11); clonal scores 79, 73, 51; about 8 dopamine cells per brain; learning off: population 73 vs 80 (#3, #8), 32 vs 44 (#2)",
+   "genomes": [
+    {
+     "body": {
+      "hue": 136.1062621966155,
+      "sex": 0,
+      "diet": "forager",
+      "eta": 0.1884867866607811
+     },
+     "dev": {
+      "fields": {},
+      "schedule": [
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           12,
+           1,
+           24,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.42802838197125276,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.36342648925039284,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.8048187861800342,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.4,
+          0.12
+         ],
+         "region": 1,
+         "cell_type": 2
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.7604678340639286,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.554766114141246,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.8855823912926601,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 2,
+         "cell_type": 3
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.41539337140111304,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.3953831815952349,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.9025777861336504,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 3,
+         "cell_type": 4
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           7,
+           1,
+           15,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.35834918955334794,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.23416285098905174,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.3763220470506675,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.25,
+          0.06
+         ],
+         "region": 4,
+         "cell_type": 5
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           4,
+           1,
+           12,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.2820958009026202,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.6618087330452191,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.18055126792588921,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.32,
+          0.05
+         ],
+         "region": 5,
+         "cell_type": 6
+        },
+        "repeat": 1
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.03558759626859138,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        },
+        "repeat": 1
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           1,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.07301769531440276,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           94,
+           20,
+           160,
+           1
+          ]
+         }
+        },
+        "repeat": 1
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.1797828655120401,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        },
+        "repeat": 1
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0.0032886001653375466,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.8528579859514676,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.04617198200886306,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           93,
+           20,
+           160,
+           1
+          ]
+         }
+        },
+        "repeat": 1
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0.010901691115035347,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "differentiate",
+        "params": {
+         "types": [
+          {
+           "condition": "region==1",
+           "type_id": 2,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           },
+           "threshold": {
+            "g": [
+             1380,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==2",
+           "type_id": 3,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==3",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==4",
+           "type_id": 5,
+           "sign": 1,
+           "shift_v": 2,
+           "threshold": {
+            "g": [
+             280,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0<0.25",
+           "type_id": 7,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0>=0.25 && e0<0.45",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.45 && e0<0.6",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.6",
+           "type_id": 6,
+           "sign": 1,
+           "shift_v": 3
+          },
+          {
+           "condition": "role==2 && io==4",
+           "threshold": {
+            "g": [
+             642,
+             200,
+             2047,
+             1
+            ]
+           },
+           "shift_v": {
+            "g": [
+             5,
+             1,
+             8,
+             1
+            ]
+           }
+          }
+         ]
+        },
+        "repeat": 1
+       },
+       {
+        "op": "set_transmitters",
+        "params": {
+         "rules": [
+          {
+           "condition": "role>=0 && sign>0",
+           "transmitters": [
+            "glu"
+           ]
+          },
+          {
+           "condition": "sign<0",
+           "transmitters": [
+            "gaba"
+           ]
+          },
+          {
+           "condition": "type==7",
+           "transmitters": [
+            "da"
+           ]
+          }
+         ]
+        },
+        "repeat": 1
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "(role==1 && io==28) || (region==5 && e0>=0.6)",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           97.53314798526216,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "grow_axons",
+        "params": {
+         "projections": [
+          {
+           "src": "role==1 && io>=6 && io<=9",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -2.8275564162787132,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.27329580269142917,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7672195205523463,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             196.73337796817646,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=10 && io<=13",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               3.4311781344721752,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.17099405769235082,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.8911319209148986,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             604.4552400419333,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -3.9918154722190446,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.38000174587663277,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7059362089311386,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             244.5794751301998,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=14 && io<=17",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               1.2007090469500392,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.3152856672139589,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.08717479526764718,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             322.09192153438846,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==1",
+           "dst": "role==2 && (io==2 || io==3)",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               1.4390337773988913,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.28473194125544626,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.6536815745747778,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             653.8795008798868,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             1,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             190.1188002445781,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.4063408038411682,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             331.2244216393101,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==2",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             253.54915121399407,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && (io==2 || io==27)",
+           "dst": "region==3",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8210586970837346,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             364.47412069266784,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==3",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             655.0563751874524,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.980818215273432,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             279.8286785434611,
+             0,
+             600
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==26",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             730.4699618694095,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==27",
+           "dst": "region==5 && e0>=0.25 && e0<0.45",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             716.0376833024555,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.25 && e0<0.45",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             856.1845688707695,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==4",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.9900085159939258,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             372.1103058347792,
+             0,
+             900
+            ]
+           },
+           "plastic": true
+          },
+          {
+           "src": "role==1 && io==2",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             346.10414785935967,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8443260382258801,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             632.5993942303286,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==28",
+           "dst": "region==5 && e0>=0.45 && e0<0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             694.3049583691449,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.45 && e0<0.6",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             1124.4334779265378,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          }
+         ],
+         "conduction_velocity": {
+          "g": [
+           0.5304959371462131,
+           0.02,
+           1
+          ]
+         },
+         "max_delay": 31
+        },
+        "repeat": 1
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "role==1 && io>=23 && io<=25",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           363.4400891541043,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        },
+        "repeat": 1
+       }
+      ]
+     }
+    },
+    {
+     "body": {
+      "hue": 134.359461091409,
+      "sex": 0,
+      "diet": "forager",
+      "eta": 0.15506622007694093
+     },
+     "dev": {
+      "fields": {},
+      "schedule": [
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           12,
+           1,
+           24,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.42802838197125276,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.36342648925039284,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.8048187861800342,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.4,
+          0.12
+         ],
+         "region": 1,
+         "cell_type": 2
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.7604678340639286,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.554766114141246,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.8855823912926601,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 2,
+         "cell_type": 3
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.4990622654089454,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.3953831815952349,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.9025777861336504,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 3,
+         "cell_type": 4
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           7,
+           1,
+           15,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.3297878694025248,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.23416285098905174,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.38704086796059217,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.25,
+          0.06
+         ],
+         "region": 4,
+         "cell_type": 5
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           4,
+           1,
+           12,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.2820958009026202,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.6618087330452191,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.18055126792588921,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.32,
+          0.05
+         ],
+         "region": 5,
+         "cell_type": 6
+        },
+        "repeat": 1
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.03558759626859138,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        },
+        "repeat": 1
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           1,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.06861438732046997,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           94,
+           20,
+           160,
+           1
+          ]
+         }
+        },
+        "repeat": 1
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.1797828655120401,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        },
+        "repeat": 1
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0.0032886001653375466,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.8528579859514676,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.04617198200886306,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           93,
+           20,
+           160,
+           1
+          ]
+         }
+        },
+        "repeat": 1
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0.010901691115035347,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "differentiate",
+        "params": {
+         "types": [
+          {
+           "condition": "region==1",
+           "type_id": 2,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           },
+           "threshold": {
+            "g": [
+             1380,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==2",
+           "type_id": 3,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==3",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==4",
+           "type_id": 5,
+           "sign": 1,
+           "shift_v": 2,
+           "threshold": {
+            "g": [
+             280,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0<0.25",
+           "type_id": 7,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0>=0.25 && e0<0.45",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.45 && e0<0.6",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.6",
+           "type_id": 6,
+           "sign": 1,
+           "shift_v": 3
+          },
+          {
+           "condition": "role==2 && io==4",
+           "threshold": {
+            "g": [
+             644,
+             200,
+             2047,
+             1
+            ]
+           },
+           "shift_v": {
+            "g": [
+             5,
+             1,
+             8,
+             1
+            ]
+           }
+          }
+         ]
+        },
+        "repeat": 1
+       },
+       {
+        "op": "set_transmitters",
+        "params": {
+         "rules": [
+          {
+           "condition": "role>=0 && sign>0",
+           "transmitters": [
+            "glu"
+           ]
+          },
+          {
+           "condition": "sign<0",
+           "transmitters": [
+            "gaba"
+           ]
+          },
+          {
+           "condition": "type==7",
+           "transmitters": [
+            "da"
+           ]
+          }
+         ]
+        },
+        "repeat": 1
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "(role==1 && io==28) || (region==5 && e0>=0.6)",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           97.53314798526216,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "grow_axons",
+        "params": {
+         "projections": [
+          {
+           "src": "role==1 && io>=6 && io<=9",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -2.28013538286231,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.27329580269142917,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7508993709591821,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             196.73337796817646,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=10 && io<=13",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               3.4311781344721752,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.17099405769235082,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.8911319209148986,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             533.9417932345509,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -3.9918154722190446,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.38000174587663277,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7059362089311386,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             244.43091577765696,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=14 && io<=17",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               1.2007090469500392,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.3152856672139589,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.15582887363317977,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             322.09192153438846,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==1",
+           "dst": "role==2 && (io==2 || io==3)",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               1.4390337773988913,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.28473194125544626,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.6536815745747778,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             714.7995273344211,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             1,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             190.1188002445781,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.4063408038411682,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             331.2244216393101,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==2",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             367.0492193738912,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && (io==2 || io==27)",
+           "dst": "region==3",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8940861856697382,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             376.0291017621808,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==3",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             655.0563751874524,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             1,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             279.8286785434611,
+             0,
+             600
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==26",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             740.3347765620291,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==27",
+           "dst": "region==5 && e0>=0.25 && e0<0.45",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             716.0376833024555,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.25 && e0<0.45",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             856.1845688707695,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==4",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.9685761534562319,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             372.1103058347792,
+             0,
+             900
+            ]
+           },
+           "plastic": true
+          },
+          {
+           "src": "role==1 && io==2",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             401.71701847396787,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8443260382258801,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             632.5993942303286,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==28",
+           "dst": "region==5 && e0>=0.45 && e0<0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             694.3049583691449,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.45 && e0<0.6",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             1124.4334779265378,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          }
+         ],
+         "conduction_velocity": {
+          "g": [
+           0.5884917447491118,
+           0.02,
+           1
+          ]
+         },
+         "max_delay": 31
+        },
+        "repeat": 1
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "role==1 && io>=23 && io<=25",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           284.0638948280167,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        },
+        "repeat": 1
+       }
+      ]
+     }
+    },
+    {
+     "body": {
+      "hue": 144.7857021755852,
+      "sex": 1,
+      "diet": "forager",
+      "eta": 0.26565544203537794
+     },
+     "dev": {
+      "fields": {},
+      "schedule": [
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           12,
+           1,
+           24,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.46317369007368003,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.3905578529918737,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.8672452497229282,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.4,
+          0.12
+         ],
+         "region": 1,
+         "cell_type": 2
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.7418012473676046,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.7958382075028866,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.9384361099484531,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 2,
+         "cell_type": 3
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.7033976330096922,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5803053068755114,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.8794337050064129,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 3,
+         "cell_type": 4
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           5,
+           1,
+           15,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.31431740959755233,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.23155680145806318,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.30770828205689,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.25,
+          0.06
+         ],
+         "region": 4,
+         "cell_type": 5
+        },
+        "repeat": 1
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           4,
+           1,
+           12,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.3948489761237897,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.7053701790406893,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.1327068531821644,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.32,
+          0.05
+         ],
+         "region": 5,
+         "cell_type": 6
+        },
+        "repeat": 1
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        },
+        "repeat": 1
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.9127489294788008,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.01652007877379576,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           97,
+           20,
+           160,
+           1
+          ]
+         }
+        },
+        "repeat": 1
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.16904005713436265,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        },
+        "repeat": 1
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           1,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.04872165089775908,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           47,
+           20,
+           160,
+           1
+          ]
+         }
+        },
+        "repeat": 1
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "differentiate",
+        "params": {
+         "types": [
+          {
+           "condition": "region==1",
+           "type_id": 2,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           },
+           "threshold": {
+            "g": [
+             1326,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==2",
+           "type_id": 3,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==3",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==4",
+           "type_id": 5,
+           "sign": 1,
+           "shift_v": 2,
+           "threshold": {
+            "g": [
+             297,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0<0.25",
+           "type_id": 7,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0>=0.25 && e0<0.45",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.45 && e0<0.6",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.6",
+           "type_id": 6,
+           "sign": 1,
+           "shift_v": 3
+          },
+          {
+           "condition": "role==2 && io==4",
+           "threshold": {
+            "g": [
+             939,
+             200,
+             2047,
+             1
+            ]
+           },
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           }
+          }
+         ]
+        },
+        "repeat": 1
+       },
+       {
+        "op": "set_transmitters",
+        "params": {
+         "rules": [
+          {
+           "condition": "role>=0 && sign>0",
+           "transmitters": [
+            "glu"
+           ]
+          },
+          {
+           "condition": "sign<0",
+           "transmitters": [
+            "gaba"
+           ]
+          },
+          {
+           "condition": "type==7",
+           "transmitters": [
+            "da"
+           ]
+          }
+         ]
+        },
+        "repeat": 1
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "(role==1 && io==28) || (region==5 && e0>=0.6)",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           128.5752769963006,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        },
+        "repeat": 1
+       },
+       {
+        "op": "grow_axons",
+        "params": {
+         "projections": [
+          {
+           "src": "role==1 && io>=6 && io<=9",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -2.403299415223996,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.26194859400543147,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.6472780343521602,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             220.10955821568885,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=10 && io<=13",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               1.0199741759486805,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.15825022073251815,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.8366323587336615,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             248.7544454910586,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -3.999422539378222,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.18516827457879162,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7536884491969891,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             338.8691049292168,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=14 && io<=17",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               1.9886757679455833,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.1343202745817148,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.1696041962305364,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             253.21629334545761,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==1",
+           "dst": "role==2 && (io==2 || io==3)",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               0.37071908387173236,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.4362034131778316,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.6536815745747778,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             477.07131412193746,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.9561969363406486,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             226.11386045003138,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.5925323991505222,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             364.1307985685295,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==2",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             360.46876029012196,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && (io==2 || io==27)",
+           "dst": "region==3",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.7411251533962991,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             242.16698570722303,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==3",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             623.4397163495101,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.9146048140687879,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             216.64367136716473,
+             0,
+             600
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==26",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             613.1425565432014,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==27",
+           "dst": "region==5 && e0>=0.25 && e0<0.45",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             521.2265639615945,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.25 && e0<0.45",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             967.5473572038136,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==4",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8727252919521195,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             310.9028515536082,
+             0,
+             900
+            ]
+           },
+           "plastic": true
+          },
+          {
+           "src": "role==1 && io==2",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             315.39825096343736,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8814734795020435,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             477.90905627328607,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==28",
+           "dst": "region==5 && e0>=0.45 && e0<0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             785.4614410368889,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.45 && e0<0.6",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             1372.0333243041107,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          }
+         ],
+         "conduction_velocity": {
+          "g": [
+           0.5304959371462131,
+           0.02,
+           1
+          ]
+         },
+         "max_delay": 31
+        },
+        "repeat": 1
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "role==1 && io>=23 && io<=25",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           389.11898464887116,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        },
+        "repeat": 1
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "Grown learners",
+   "count": 12,
+   "origin": "the designed program; learning off: toxic meals 21.0% vs 17.8%, meals 3137 vs 4376, population 38 vs 56",
+   "genomes": [
+    {
+     "body": {
+      "hue": 140,
+      "sex": 0,
+      "diet": "forager",
+      "eta": 0.3
+     },
+     "dev": {
+      "fields": {},
+      "schedule": [
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           8,
+           1,
+           24,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.62,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.4,
+          0.12
+         ],
+         "region": 1,
+         "cell_type": 2
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.72,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.86,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 2,
+         "cell_type": 3
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.72,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.7,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 3,
+         "cell_type": 4
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           5,
+           1,
+           15,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.45,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.3,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.25,
+          0.06
+         ],
+         "region": 4,
+         "cell_type": 5
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           4,
+           1,
+           12,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.4,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.12,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.32,
+          0.05
+         ],
+         "region": 5,
+         "cell_type": 6
+        }
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.01,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        }
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.95,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.03,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           100,
+           20,
+           160,
+           1
+          ]
+         }
+        }
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.060000000000000005,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        }
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.95,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.03,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           100,
+           20,
+           160,
+           1
+          ]
+         }
+        }
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0.06,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        }
+       },
+       {
+        "op": "express",
+        "params": {
+         "K": 3,
+         "decay": 1,
+         "dt": 1,
+         "morphogens": [
+          {
+           "field": "y-0.5",
+           "weights": [
+            {
+             "g": [
+              8,
+              1,
+              16
+             ]
+            },
+            0,
+            0
+           ]
+          },
+          {
+           "field": "z-0.5",
+           "weights": [
+            0,
+            {
+             "g": [
+              6,
+              1,
+              16
+             ]
+            },
+            0
+           ]
+          },
+          {
+           "field": "x-0.5",
+           "weights": [
+            0,
+            0,
+            {
+             "g": [
+              8,
+              1,
+              16
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       },
+       {
+        "op": "differentiate",
+        "params": {
+         "types": [
+          {
+           "condition": "region==1",
+           "type_id": 2,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           },
+           "threshold": {
+            "g": [
+             1024,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==2",
+           "type_id": 3,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==3",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==4",
+           "type_id": 5,
+           "sign": 1,
+           "shift_v": 2,
+           "threshold": {
+            "g": [
+             1024,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0<0.25",
+           "type_id": 7,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0>=0.25 && e0<0.45",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.45 && e0<0.6",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.6",
+           "type_id": 6,
+           "sign": 1,
+           "shift_v": 3
+          },
+          {
+           "condition": "role==2 && io==4",
+           "threshold": {
+            "g": [
+             1024,
+             200,
+             2047,
+             1
+            ]
+           },
+           "shift_v": {
+            "g": [
+             2,
+             1,
+             8,
+             1
+            ]
+           }
+          }
+         ]
+        }
+       },
+       {
+        "op": "set_transmitters",
+        "params": {
+         "rules": [
+          {
+           "condition": "role>=0 && sign>0",
+           "transmitters": [
+            "glu"
+           ]
+          },
+          {
+           "condition": "sign<0",
+           "transmitters": [
+            "gaba"
+           ]
+          },
+          {
+           "condition": "type==7",
+           "transmitters": [
+            "da"
+           ]
+          }
+         ]
+        }
+       },
+       {
+        "op": "grow_axons",
+        "params": {
+         "projections": [
+          {
+           "src": "role==1 && io>=6 && io<=9",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             300,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=10 && io<=13",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             400,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             450,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=14 && io<=17",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.2,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             150,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==1",
+           "dst": "role==2 && (io==2 || io==3)",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.3,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             350,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             350,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.5,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             300,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==2",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             250,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && (io==2 || io==27)",
+           "dst": "region==3",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             500,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==3",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             500,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             200,
+             0,
+             600
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==26",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             600,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==27",
+           "dst": "region==5 && e0>=0.25 && e0<0.45",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             600,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.25 && e0<0.45",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             900,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==4",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             450,
+             0,
+             900
+            ]
+           },
+           "plastic": true
+          },
+          {
+           "src": "role==1 && io==2",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             250,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             500,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==28",
+           "dst": "region==5 && e0>=0.45 && e0<0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             600,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.45 && e0<0.6",
+           "dst": "region==5 && e0>=0.6",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             1200,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          }
+         ],
+         "conduction_velocity": {
+          "g": [
+           0.2,
+           0.02,
+           1
+          ]
+         },
+         "max_delay": 31
+        }
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "role==1 && io>=23 && io<=25",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           250,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        }
+       },
+       {
+        "op": "random_projection",
+        "params": {
+         "sources": "(role==1 && io==28) || (region==5 && e0>=0.6)",
+         "targets": "region==4",
+         "fan_in": 1,
+         "weight": {
+          "g": [
+           250,
+           0,
+           900
+          ]
+         },
+         "delay": 1
+        }
+       },
+       {
+        "op": "motor_babbling",
+        "params": {
+         "trials": {
+          "g": [
+           10,
+           0,
+           40,
+           1
+          ]
+         },
+         "steps": 75,
+         "twitch": {
+          "g": [
+           150,
+           0,
+           400
+          ]
+         },
+         "twitch_prob": {
+          "g": [
+           0.1,
+           0,
+           1
+          ]
+         },
+         "near": 30,
+         "far": 120,
+         "obstacle": {
+          "g": [
+           0.3,
+           0,
+           1
+          ]
+         },
+         "eta": {
+          "g": [
+           0.05,
+           0,
+           0.5
+          ]
+         },
+         "shaping": {
+          "g": [
+           3000,
+           0,
+           20000
+          ]
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "Grown stalkers",
+   "count": 6,
+   "origin": "the designed predator program (the stalkers picked after evolution made no kills in the final check; this program made 212 and 34 kills in 10 min against these foragers)",
+   "genomes": [
+    {
+     "body": {
+      "hue": 15,
+      "sex": 0,
+      "diet": "pred",
+      "eta": 0.3
+     },
+     "dev": {
+      "fields": {},
+      "schedule": [
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           8,
+           1,
+           24,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.62,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.4,
+          0.12
+         ],
+         "region": 1,
+         "cell_type": 2
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.72,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.86,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 2,
+         "cell_type": 3
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           2,
+           1,
+           6,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.72,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.7,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.1,
+          0.05
+         ],
+         "region": 3,
+         "cell_type": 4
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           1,
+           1,
+           3,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.45,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.3,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.08,
+          0.25,
+          0.06
+         ],
+         "region": 4,
+         "cell_type": 5
+        }
+       },
+       {
+        "op": "seed_cells",
+        "params": {
+         "N": {
+          "g": [
+           4,
+           1,
+           12,
+           1
+          ]
+         },
+         "center": [
+          {
+           "g": [
+            0.4,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.5,
+            0.05,
+            0.95
+           ]
+          },
+          {
+           "g": [
+            0.12,
+            0.05,
+            0.95
+           ]
+          }
+         ],
+         "radii": [
+          0.06,
+          0.32,
+          0.05
+         ],
+         "region": 5,
+         "cell_type": 6
+        }
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.01,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        }
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.95,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.03,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           100,
+           20,
+           160,
+           1
+          ]
+         }
+        }
+       },
+       {
+        "op": "cell_cycle_clock",
+        "params": {
+         "k": {
+          "g": [
+           0.060000000000000005,
+           0,
+           0.5
+          ]
+         },
+         "a": 1.97
+        }
+       },
+       {
+        "op": "proliferate",
+        "params": {
+         "prob": {
+          "g": [
+           0.95,
+           0,
+           1
+          ]
+         },
+         "jitter": {
+          "g": [
+           0.03,
+           0,
+           0.2
+          ]
+         },
+         "max_cells": {
+          "g": [
+           100,
+           20,
+           160,
+           1
+          ]
+         }
+        }
+       },
+       {
+        "op": "mosaic",
+        "params": {
+         "radius": {
+          "g": [
+           0.06,
+           0,
+           0.25
+          ]
+         },
+         "steps": 3,
+         "rate": 1
+        }
+       },
+       {
+        "op": "express",
+        "params": {
+         "K": 3,
+         "decay": 1,
+         "dt": 1,
+         "morphogens": [
+          {
+           "field": "y-0.5",
+           "weights": [
+            {
+             "g": [
+              8,
+              1,
+              16
+             ]
+            },
+            0,
+            0
+           ]
+          },
+          {
+           "field": "z-0.5",
+           "weights": [
+            0,
+            {
+             "g": [
+              6,
+              1,
+              16
+             ]
+            },
+            0
+           ]
+          },
+          {
+           "field": "x-0.5",
+           "weights": [
+            0,
+            0,
+            {
+             "g": [
+              8,
+              1,
+              16
+             ]
+            }
+           ]
+          }
+         ]
+        }
+       },
+       {
+        "op": "differentiate",
+        "params": {
+         "types": [
+          {
+           "condition": "region==1",
+           "type_id": 2,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             3,
+             1,
+             8,
+             1
+            ]
+           },
+           "threshold": {
+            "g": [
+             1024,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==2",
+           "type_id": 3,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==3",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==4",
+           "type_id": 5,
+           "sign": 1,
+           "shift_v": 2,
+           "threshold": {
+            "g": [
+             1024,
+             200,
+             2047,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0<0.25",
+           "type_id": 7,
+           "sign": 1,
+           "shift_v": {
+            "g": [
+             4,
+             1,
+             8,
+             1
+            ]
+           }
+          },
+          {
+           "condition": "region==5 && e0>=0.25 && e0<0.45",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.45 && e0<0.6",
+           "type_id": 4,
+           "sign": -1,
+           "shift_v": 3
+          },
+          {
+           "condition": "region==5 && e0>=0.6",
+           "type_id": 6,
+           "sign": 1,
+           "shift_v": 3
+          },
+          {
+           "condition": "role==2 && io==4",
+           "threshold": {
+            "g": [
+             1024,
+             200,
+             2047,
+             1
+            ]
+           },
+           "shift_v": {
+            "g": [
+             5,
+             1,
+             8,
+             1
+            ]
+           }
+          }
+         ]
+        }
+       },
+       {
+        "op": "set_transmitters",
+        "params": {
+         "rules": [
+          {
+           "condition": "role>=0 && sign>0",
+           "transmitters": [
+            "glu"
+           ]
+          },
+          {
+           "condition": "sign<0",
+           "transmitters": [
+            "gaba"
+           ]
+          },
+          {
+           "condition": "type==7",
+           "transmitters": [
+            "da"
+           ]
+          }
+         ]
+        }
+       },
+       {
+        "op": "grow_axons",
+        "params": {
+         "projections": [
+          {
+           "src": "role==1 && io>=6 && io<=9",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               -2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             300,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=10 && io<=13",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             400,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.7,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             450,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=14 && io<=17",
+           "dst": "region==1",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.22,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.2,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             150,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==1",
+           "dst": "role==2 && (io==2 || io==3)",
+           "B": [
+            [
+             0,
+             0,
+             0
+            ],
+            [
+             0,
+             {
+              "g": [
+               2,
+               -4,
+               4
+              ]
+             },
+             0
+            ],
+            [
+             0,
+             0,
+             0
+            ]
+           ],
+           "c": [
+            0,
+            0,
+            0
+           ],
+           "sigma": [
+            1000,
+            {
+             "g": [
+              0.3,
+              0.03,
+              1
+             ]
+            },
+            1000
+           ],
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             350,
+             0,
+             900
+            ]
+           },
+           "plastic": true
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             350,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io>=19 && io<=22",
+           "dst": "region==2",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.5,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             300,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==2",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             250,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && (io==2 || io==27)",
+           "dst": "region==3",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             500,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==3",
+           "dst": "role==2 && io==0",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             500,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==0",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": {
+            "g": [
+             0.8,
+             0,
+             1
+            ]
+           },
+           "w": {
+            "g": [
+             200,
+             0,
+             600
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==26",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             600,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==27",
+           "dst": "region==5 && e0>=0.25 && e0<0.45",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             600,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==5 && e0>=0.25 && e0<0.45",
+           "dst": "region==5 && e0<0.25",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             900,
+             0,
+             2000
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "region==2",
+           "dst": "role==2 && io==5",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             250,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          },
+          {
+           "src": "role==1 && io==2",
+           "dst": "role==2 && io==4",
+           "sigma": 1000,
+           "p0": 1,
+           "w": {
+            "g": [
+             500,
+             0,
+             900
+            ]
+           },
+           "plastic": false
+          }
+         ],
+         "conduction_velocity": {
+          "g": [
+           0.2,
+           0.02,
+           1
+          ]
+         },
+         "max_delay": 31
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

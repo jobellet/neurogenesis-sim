@@ -1,0 +1,37 @@
+{
+  "_about": "Hidden-cycles world v3 candidate (README 'Hidden-cycles v3 candidate', 2026-11-30, not yet run on the cluster). v2 with long lives: in v2 a forager lives about 60 s on average (population x time / deaths), shorter than one tree cycle (240-400 s), so it cannot learn when a tree ripens. Here energy reserves are larger (maxEnergy 400), reproduction needs near-full energy and costs 100, and the age limit is 3000 s. Checked over 2 simulated hours, founders, seeds 7/11/13: 106-128 foragers, mean life 220-270 s, top 10 % of the living older than 440-500 s, oldest 1060-2290 s. The v1 campers do worse than the founders (seed 7, 1 h: 102 vs 126).",
+  "toxicRule": "none",
+  "smellRange": 70,
+  "treePhaseJitter": 1.0,
+  "minPath": 0,
+  "minIndirect": 0,
+  "addRecurrent": true,
+  "species": [
+    {
+      "period": 240,
+      "duty": 0.2,
+      "tau": 8,
+      "max": 5,
+      "rot": 4
+    },
+    {
+      "period": 320,
+      "duty": 0.2,
+      "tau": 8,
+      "max": 5,
+      "rot": 4
+    },
+    {
+      "period": 400,
+      "duty": 0.2,
+      "tau": 8,
+      "max": 5,
+      "rot": 4
+    }
+  ],
+  "lifespan": 3000,
+  "mateThreshold": 360,
+  "reproThreshold": 304,
+  "maxEnergy": 400,
+  "reproCost": 100
+}

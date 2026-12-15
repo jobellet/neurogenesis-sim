@@ -1,0 +1,13 @@
+{
+  "_about": "Hidden-cycles world (README 'Hidden-cycles world'): every tree ripens in its own window (random phase per tree), smell reaches less far, no toxicity, no minimum-brain rule. A forager that remembers where trees are and when they ripen gains; one that only follows its nose finds fewer ripe trees. Rust only (treePhaseJitter).",
+  "toxicRule": "none",
+  "smellRange": 70,
+  "treePhaseJitter": 1.0,
+  "minPath": 0,
+  "minIndirect": 0,
+  "species": [
+    {"period": 90, "duty": 0.3, "rot": 6},
+    {"period": 120, "duty": 0.3, "rot": 6},
+    {"period": 150, "duty": 0.3, "rot": 6}
+  ]
+}

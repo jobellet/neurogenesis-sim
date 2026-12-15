@@ -1,0 +1,44 @@
+{
+ "_about": "Hidden-cycles world v5 (batch v5, batches/v5/ROADMAP.md, 2026-12-01): the v4 world (presets/hidden_cycles_v4.json: long lives, no predators, one tree species toxic at a time, drawn at random every 300 s) with rewardSource 'meals': the meal signal (+1 good meal, -2 toxic meal) drives learning. Founders: the designed taste learner (lab/taste_learner.json), which in this world beats its own twin that cannot learn in 16 of 18 contests (lab/README.md).",
+ "toxicRule": "rotating",
+ "toxicPeriod": 300,
+ "toxicHarm": 1,
+ "toxicRamp": 0,
+ "smellRange": 70,
+ "treePhaseJitter": 1.0,
+ "maxTrees": 300,
+ "minPath": 0,
+ "minIndirect": 0,
+ "addRecurrent": true,
+ "predMin": 0,
+ "predMax": 0,
+ "maxEnergy": 400,
+ "mateThreshold": 360,
+ "reproThreshold": 304,
+ "reproCost": 100,
+ "lifespan": 3000,
+ "species": [
+  {
+   "period": 160,
+   "duty": 0.25,
+   "tau": 8,
+   "max": 6,
+   "rot": 4
+  },
+  {
+   "period": 200,
+   "duty": 0.25,
+   "tau": 8,
+   "max": 6,
+   "rot": 4
+  },
+  {
+   "period": 240,
+   "duty": 0.25,
+   "tau": 8,
+   "max": 6,
+   "rot": 4
+  }
+ ],
+ "rewardSource": "meals"
+}
