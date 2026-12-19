@@ -879,6 +879,19 @@ part plus a `dev` list of stages) are both JSON, but not the same format. The or
 Open questions: how to rank two goals (a Pareto front of fitness against size, or one score); which world; how to keep players from
 tuning to the test seeds (hidden seeds, many lives).
 
+**R8. The shared genome format must not limit development (requirement for R3 and R7).** Beyond gene values and the
+small regulatory network of C6 `express` (transcription factors acting in trans), the format must be able to describe:
+- cis elements per gene (enhancer-like inputs, each with its own gain and its own transcription-factor inputs), so a
+  small change near one gene changes its expression many-fold while the gene itself stays the same;
+- modulators that act on named groups of genes together (chromatin-like accessibility, multiplicative and possibly
+  synergistic gains on a whole group);
+- expression that depends on neural activity (activity-dependent genes), not only on development time and fields.
+Motivation: in human-chimpanzee tetraploid cells (both genomes in one nucleus), many neural expression differences are
+in cis (regulatory DNA, e.g. FOS / AP-1 binding sites), and a few cis-changed transcription factors then change many
+genes in trans (Song et al. 2025, bioRxiv, "Human-chimpanzee tetraploid system defines mechanisms of species-specific
+neural gene regulation"; Carter et al. 2025, bioRxiv 10.1101/2025.03.31.646366, on FOS binding sites; both since in Nature).
+All new parts are optional and off by default, so existing genomes keep their meaning.
+
 ### Phase G: modules, docs and examples
 
 **G1. Module registry.** Versioned modules (semantic version, toolbox version range), a local catalogue file, `neurogenesis install module.json`, compatibility checks.
