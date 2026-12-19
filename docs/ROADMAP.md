@@ -856,6 +856,19 @@ default (existing networks must not change).
 and an extended LIF with plasticity), not built on the toolbox. The maintained version lives outside this repository.
 Decide with the maintainer: remove them, or rebuild a small demo on R1-R4.
 
+**R6. Public evolution in the browser (idea, after R1-R5).** Only once an open-ended world is established (one where
+understanding the world's rules better always pays). A public web page shows the current state of one shared world,
+grown from a deterministic seed. A visitor's browser runs a further piece of evolution while they watch, and the visitor
+may choose to send the result back: volunteer computing, as on a cluster, with no setup.
+It must be safe against false results. Ideas to check:
+- the same piece (same seed, same start) run on several machines must give the same hash (quorum, as in BOINC);
+- cheaper: each piece publishes hashes of checkpoints along its run, and a verifier re-runs only a few random segments
+  between two checkpoints.
+Both need bit-identical runs across browsers and machines: integer kernels (as `lif_int`) and no float code whose
+result depends on the platform (for example JavaScript `Math.sin`, `Math.exp`) in development, worlds or selection.
+Open questions: which world; how big a piece is (minutes on a laptop); how results are merged into the shared world
+(a server, or a public log); cost of the proof compared with re-running; who hosts it.
+
 ### Phase G: modules, docs and examples
 
 **G1. Module registry.** Versioned modules (semantic version, toolbox version range), a local catalogue file, `neurogenesis install module.json`, compatibility checks.
