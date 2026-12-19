@@ -827,6 +827,72 @@ realistic head models (BEM through MNE-Python) as an optional extra.
 **J13. Citable releases.** `CITATION.cff`, a Zenodo DOI per tagged release, and a JOSS paper (`paper.md`) once the
 repository is public.
 
+### Phase R: Rust core and one spec for Python, Rust and the browser (not a priority)
+
+**Status: not started, low priority.** A large task for a later agent, not for now. Do not start it without the
+maintainer's go-ahead. Goal: the toolbox runs the same projects in Python, Rust and the browser (HTML), from one spec.
+
+What is shared across languages today: the `lif_int` kernel (Python, JAX, Numba, `kernel.ts`, C `nglif`, checked on the
+golden fixtures in `desktop/common/fixtures`), the NGB1 network format, the Project schema (JSON) and the bridge protocol.
+Development (stages, `Param`, genomes) and evolution exist only in Python.
+
+**R1. Rust kernel and NGB1.** A dependency-free crate (e.g. `rust/ngcore`) with `lif_int` and NGB1 read / write, in the
+kernel-equivalence family: it must pass every golden fixture bit for bit, and CI runs `cargo test`. A first probe
+(about 300 lines, mirroring `nglif.c`) already passed all 9 fixtures and the NGB1 round trip; it was not merged.
+
+**R2. Browser build.** The same crate compiled to WebAssembly for `viz/` and the HTML demos, with a test against
+`kernel.ts`. `kernel.ts` stays the reference browser kernel until R2 is green.
+
+**R3. Project, `Param` and genome in Rust.** Read Project JSON, resolve `const` / `gene` / `field` / `expr` params and
+genomes as in Python, tested on shared JSON fixtures.
+
+**R4. Stages in Rust, one at a time.** Each ported stage must grow the same tissue as Python. Open question to settle
+first with the maintainer: Python draws from numpy (`default_rng`, PCG64, ziggurat normals, ...). Bit-identical
+development across languages needs either a port of these numpy generators or a new portable random stream, off by
+default (existing networks must not change).
+
+**R5. The 1D / 2D foraging demo.** `docs/_static/demos/whisker_treadmill_1d.html`, `whisker_orchard.html` and
+`examples/foraging_demo_rust/` (see `docs/demos.md`) are a dated copy of a separate engine (its own genome, development
+and an extended LIF with plasticity), not built on the toolbox. The maintained version lives outside this repository.
+Decide with the maintainer: remove them, or rebuild a small demo on R1-R4.
+
+**R6. Public evolution in the browser (idea, after R1-R5).** Only once an open-ended world is established (one where
+understanding the world's rules better always pays). A public web page shows the current state of one shared world,
+grown from a deterministic seed. A visitor's browser runs a further piece of evolution while they watch, and the visitor
+may choose to send the result back: volunteer computing, as on a cluster, with no setup.
+It must be safe against false results. Ideas to check:
+- the same piece (same seed, same start) run on several machines must give the same hash (quorum, as in BOINC);
+- cheaper: each piece publishes hashes of checkpoints along its run, and a verifier re-runs only a few random segments
+  between two checkpoints.
+Both need bit-identical runs across browsers and machines: integer kernels (as `lif_int`) and no float code whose
+result depends on the platform (for example JavaScript `Math.sin`, `Math.exp`) in development, worlds or selection.
+Open questions: which world; how big a piece is (minutes on a laptop); how results are merged into the shared world
+(a server, or a public log); cost of the proof compared with re-running; who hosts it.
+
+**R7. Public contest: the most compact genome (idea, after R1-R5).** Not based on deterministic volunteer runs. A
+world whose rules are fully described and public. Players submit genomes (genes and morphogenetic rules that build the
+brain by development; no weights set by hand). A public ranking rewards the best fitness with the least information in
+the genome, measured as the compressed (zip) size of the genome JSON file that holds the development rules.
+Prerequisite: one canonical JSON genome format shared by Python, Rust and the browser (R3). Today the toolbox genome
+(nested dict of genes plus a Project schedule) and the genomes of the external Rust / HTML foraging engines (a `body`
+part plus a `dev` list of stages) are both JSON, but not the same format. The organisers score every entry themselves, on fresh seeds, so no proof of computation is needed.
+Open questions: how to rank two goals (a Pareto front of fitness against size, or one score); which world; how to keep players from
+tuning to the test seeds (hidden seeds, many lives).
+
+**R8. The shared genome format must not limit development (requirement for R3 and R7).** Beyond gene values and the
+small regulatory network of C6 `express` (transcription factors acting in trans), the format must be able to describe:
+- cis elements per gene (enhancer-like inputs, each with its own gain and its own transcription-factor inputs), so a
+  small change near one gene changes its expression many-fold while the gene itself stays the same;
+- modulators that act on named groups of genes together (chromatin-like accessibility, multiplicative and possibly
+  synergistic gains on a whole group);
+- expression that depends on neural activity (activity-dependent genes), not only on development time and fields.
+Motivation: in human-chimpanzee tetraploid cells (both genomes in one nucleus), many neural expression differences are
+in cis (regulatory DNA, e.g. FOS / AP-1 binding sites), and a few cis-changed transcription factors then change many
+genes in trans (Song et al. 2025, bioRxiv, "Human-chimpanzee tetraploid system defines mechanisms of species-specific
+neural gene regulation"; Carter et al. 2025, bioRxiv 10.1101/2025.03.31.646366, on FOS binding sites, published in Nature 2026 as "FOS
+binding sites shape evolution of human activity-dependent gene programs").
+All new parts are optional and off by default, so existing genomes keep their meaning.
+
 ### Phase G: modules, docs and examples
 
 **G1. Module registry.** Versioned modules (semantic version, toolbox version range), a local catalogue file, `neurogenesis install module.json`, compatibility checks.
