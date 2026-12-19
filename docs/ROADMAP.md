@@ -869,6 +869,14 @@ result depends on the platform (for example JavaScript `Math.sin`, `Math.exp`) i
 Open questions: which world; how big a piece is (minutes on a laptop); how results are merged into the shared world
 (a server, or a public log); cost of the proof compared with re-running; who hosts it.
 
+**R7. Public contest: the most compact genome (idea, after R1-R5).** Not based on deterministic volunteer runs. A
+world whose rules are fully described and public. Players submit genomes (genes and morphogenetic rules that build the
+brain by development; no weights set by hand). A public ranking rewards the best fitness with the least information in
+the genome. The organisers score every entry themselves, on fresh seeds, so no proof of computation is needed.
+Open questions: how to measure genome information (number of genes and rules, bits per gene value, compressed size);
+how to rank two goals (a Pareto front of fitness against size, or one score); which world; how to keep players from
+tuning to the test seeds (hidden seeds, many lives).
+
 ### Phase G: modules, docs and examples
 
 **G1. Module registry.** Versioned modules (semantic version, toolbox version range), a local catalogue file, `neurogenesis install module.json`, compatibility checks.
