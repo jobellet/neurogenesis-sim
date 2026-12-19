@@ -889,7 +889,8 @@ small regulatory network of C6 `express` (transcription factors acting in trans)
 Motivation: in human-chimpanzee tetraploid cells (both genomes in one nucleus), many neural expression differences are
 in cis (regulatory DNA, e.g. FOS / AP-1 binding sites), and a few cis-changed transcription factors then change many
 genes in trans (Song et al. 2025, bioRxiv, "Human-chimpanzee tetraploid system defines mechanisms of species-specific
-neural gene regulation"; Carter et al. 2025, bioRxiv 10.1101/2025.03.31.646366, on FOS binding sites; both since in Nature).
+neural gene regulation"; Carter et al. 2025, bioRxiv 10.1101/2025.03.31.646366, on FOS binding sites, published in Nature 2026 as "FOS
+binding sites shape evolution of human activity-dependent gene programs").
 All new parts are optional and off by default, so existing genomes keep their meaning.
 
 ### Phase G: modules, docs and examples
