@@ -872,9 +872,8 @@ Open questions: which world; how big a piece is (minutes on a laptop); how resul
 **R7. Public contest: the most compact genome (idea, after R1-R5).** Not based on deterministic volunteer runs. A
 world whose rules are fully described and public. Players submit genomes (genes and morphogenetic rules that build the
 brain by development; no weights set by hand). A public ranking rewards the best fitness with the least information in
-the genome. The organisers score every entry themselves, on fresh seeds, so no proof of computation is needed.
-Open questions: how to measure genome information (number of genes and rules, bits per gene value, compressed size);
-how to rank two goals (a Pareto front of fitness against size, or one score); which world; how to keep players from
+the genome, measured as the compressed (zip) size of the genome JSON file that holds the development rules. The organisers score every entry themselves, on fresh seeds, so no proof of computation is needed.
+Open questions: how to rank two goals (a Pareto front of fitness against size, or one score); which world; how to keep players from
 tuning to the test seeds (hidden seeds, many lives).
 
 ### Phase G: modules, docs and examples
