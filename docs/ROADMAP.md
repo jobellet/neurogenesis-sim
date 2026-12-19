@@ -827,6 +827,35 @@ realistic head models (BEM through MNE-Python) as an optional extra.
 **J13. Citable releases.** `CITATION.cff`, a Zenodo DOI per tagged release, and a JOSS paper (`paper.md`) once the
 repository is public.
 
+### Phase R: Rust core and one spec for Python, Rust and the browser (not a priority)
+
+**Status: not started, low priority.** A large task for a later agent, not for now. Do not start it without the
+maintainer's go-ahead. Goal: the toolbox runs the same projects in Python, Rust and the browser (HTML), from one spec.
+
+What is shared across languages today: the `lif_int` kernel (Python, JAX, Numba, `kernel.ts`, C `nglif`, checked on the
+golden fixtures in `desktop/common/fixtures`), the NGB1 network format, the Project schema (JSON) and the bridge protocol.
+Development (stages, `Param`, genomes) and evolution exist only in Python.
+
+**R1. Rust kernel and NGB1.** A dependency-free crate (e.g. `rust/ngcore`) with `lif_int` and NGB1 read / write, in the
+kernel-equivalence family: it must pass every golden fixture bit for bit, and CI runs `cargo test`. A first probe
+(about 300 lines, mirroring `nglif.c`) already passed all 9 fixtures and the NGB1 round trip; it was not merged.
+
+**R2. Browser build.** The same crate compiled to WebAssembly for `viz/` and the HTML demos, with a test against
+`kernel.ts`. `kernel.ts` stays the reference browser kernel until R2 is green.
+
+**R3. Project, `Param` and genome in Rust.** Read Project JSON, resolve `const` / `gene` / `field` / `expr` params and
+genomes as in Python, tested on shared JSON fixtures.
+
+**R4. Stages in Rust, one at a time.** Each ported stage must grow the same tissue as Python. Open question to settle
+first with the maintainer: Python draws from numpy (`default_rng`, PCG64, ziggurat normals, ...). Bit-identical
+development across languages needs either a port of these numpy generators or a new portable random stream, off by
+default (existing networks must not change).
+
+**R5. The 1D / 2D foraging demo.** `docs/_static/demos/whisker_treadmill_1d.html`, `whisker_orchard.html` and
+`examples/foraging_demo_rust/` (see `docs/demos.md`) are a dated copy of a separate engine (its own genome, development
+and an extended LIF with plasticity), not built on the toolbox. The maintained version lives outside this repository.
+Decide with the maintainer: remove them, or rebuild a small demo on R1-R4.
+
 ### Phase G: modules, docs and examples
 
 **G1. Module registry.** Versioned modules (semantic version, toolbox version range), a local catalogue file, `neurogenesis install module.json`, compatibility checks.
