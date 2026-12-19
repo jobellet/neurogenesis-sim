@@ -872,7 +872,10 @@ Open questions: which world; how big a piece is (minutes on a laptop); how resul
 **R7. Public contest: the most compact genome (idea, after R1-R5).** Not based on deterministic volunteer runs. A
 world whose rules are fully described and public. Players submit genomes (genes and morphogenetic rules that build the
 brain by development; no weights set by hand). A public ranking rewards the best fitness with the least information in
-the genome, measured as the compressed (zip) size of the genome JSON file that holds the development rules. The organisers score every entry themselves, on fresh seeds, so no proof of computation is needed.
+the genome, measured as the compressed (zip) size of the genome JSON file that holds the development rules.
+Prerequisite: one canonical JSON genome format shared by Python, Rust and the browser (R3). Today the toolbox genome
+(nested dict of genes plus a Project schedule) and the genomes of the external Rust / HTML foraging engines (a `body`
+part plus a `dev` list of stages) are both JSON, but not the same format. The organisers score every entry themselves, on fresh seeds, so no proof of computation is needed.
 Open questions: how to rank two goals (a Pareto front of fitness against size, or one score); which world; how to keep players from
 tuning to the test seeds (hidden seeds, many lives).
 
