@@ -15,12 +15,16 @@ symmetric around the soma (closed fields, Lorente de Nó 1947) have no net dipol
   Phys Med Biol 32:11): sensors outside the sphere, any position and orientation. A radial dipole gives no field; the
   volume currents do not change the radial field component. `sphere_meg` uses the first moment to place each cell's
   dipole at the centre of its primary current (first-order Taylor expansion of the lead field along the cell axis).
+- `sphere_eeg_lead_field`: potential of current dipoles on the scalp of a head of concentric shells (EEG; Legendre
+  series, four-sphere model by default). Radial dipoles, silent in MEG, give the largest potentials.
 - `cancellation_index`: the norm of the summed field over the sum of the norms of each source's field, for
   simultaneous sources (Ahlfors et al. 2010, Hum Brain Mapp 31:140): 1 when all sources add, 0 when they cancel.
 - `cap_sensors`: point magnetometers spread evenly on a spherical cap, radial or triaxial.
 - `cable_currents`: per segment primary dipoles (MEG sources) and per node transmembrane currents (LFP sources) of a
   ball-and-stick neuron with optional basal dendrite; `point_source_potential` and `standard_csd`: laminar LFP and
   CSD from the same currents.
+- `tree_currents`: the same from a reconstructed or grown tree; `arbor_dipoles`, `arbor_synaptic_dipoles`: dipole vector of
+  each cell of an `ArborStore` per synapse site, and over time from spikes and the grown synapses.
 - `mne_lead_field`: the MEG field in a realistic head (BEM) through MNE-Python (optional extra `meg`).
 - `depth_log_evidence`: compare candidate depth surfaces by the log evidence of a single-patch Gaussian model.
 
@@ -248,6 +252,73 @@ def sphere_lead_field(positions_m, orientations, sensor_positions_m, sensor_orie
     return out
 
 
+def _shell_factors(n, radii, sigma):
+    """Surface potential per order n of a source in the innermost of concentric shells, relative to its field in an
+    infinite medium (sphere of radius 1). From the outside in, X is the ratio of the growing to the decaying solution at
+    each interface; only ratios of radii to the power 2n + 1 appear, so high orders do not overflow."""
+    x = (n + 1) / n                                                   # no current leaves the outer surface
+    f = (2 * n + 1) / n
+    for j in range(len(radii) - 2, -1, -1):
+        x = x * (radii[j] / radii[j + 1]) ** (2 * n + 1)
+        s = sigma[j + 1] / sigma[j]
+        b = (n * (x + 1) - s * (n * x - (n + 1))) / (2 * n + 1)
+        a = ((n + 1) * (x + 1) + s * (n * x - (n + 1))) / (2 * n + 1)
+        f = f / b
+        x = a / b
+    return f
+
+
+def sphere_eeg_lead_field(positions_m, orientations, electrode_positions_m, radii_m=(0.079, 0.080, 0.085, 0.090),
+                          conductivities=(0.3, 1.5, 0.015, 0.3), center_m=(0.0, 0.0, 0.0), average_reference: bool = False,
+                          tol: float = 1e-9):
+    """(S, N) potential (V) at each electrode for a 1 A·m dipole at each position along its orientation, in a head of
+    concentric spherical shells: outer `radii_m` and `conductivities` (S/m) from the inside out. The defaults are brain,
+    cerebrospinal fluid, skull and scalp of the four-sphere model of Naess et al. 2017 (Front Hum Neurosci 11:490); one
+    shell is a homogeneous sphere. Electrodes sit on the outer surface (a position is moved there along its radius);
+    dipoles must lie inside the innermost shell. Reference: at infinity, or the mean of the electrodes.
+
+    Legendre series, summed up to the order where the remaining terms fall below `tol` (relative; more terms close to the
+    edge of the brain). Unlike the magnetic field, the potential sees radial dipoles, and it depends on the conductivity
+    of the skull, which is not well known. Cost O(S N orders)."""
+    c = np.asarray(center_m, np.float64)
+    radii, sigma = np.atleast_1d(np.asarray(radii_m, np.float64)), np.atleast_1d(np.asarray(conductivities, np.float64))
+    if len(radii) != len(sigma) or np.any(np.diff(radii) <= 0) or radii[0] <= 0 or np.any(sigma <= 0):
+        raise ValueError("radii_m must increase and conductivities be positive, one of each per shell")
+    r0 = np.asarray(positions_m, np.float64).reshape(-1, 3) - c
+    q = np.asarray(orientations, np.float64).reshape(-1, 3)
+    e = np.asarray(electrode_positions_m, np.float64).reshape(-1, 3) - c
+    if len(r0) != len(q):
+        raise ValueError("one orientation per dipole")
+    dist = np.linalg.norm(r0, axis=1)
+    if len(r0) and dist.max() >= radii[0]:
+        raise ValueError("dipoles must lie inside the innermost shell")
+    R = radii[-1]
+    e = e / np.linalg.norm(e, axis=1, keepdims=True)
+    t = dist / R
+    top = float(t.max()) if len(t) else 0.0
+    orders = 2 if top < 1e-6 else int(min(5000, np.ceil(np.log(tol * (1 - top)) / np.log(top)) + 10))
+    f = [_shell_factors(float(n), radii / R, sigma) for n in range(1, orders + 1)]
+    u = np.where(dist[:, None] > 1e-12, r0 / np.maximum(dist, 1e-12)[:, None], np.array([0.0, 0.0, 1.0]))
+    S, N = len(e), len(r0)
+    out = np.zeros((S, N))
+    step = max(1, _BLOCK // max(1, S))
+    for b in range(0, N, step):
+        ub, qb, tb = u[b:b + step], q[b:b + step], t[b:b + step]
+        x = np.clip(e @ ub.T, -1.0, 1.0)                              # cosine of the angle dipole - centre - electrode
+        radial = (qb * ub).sum(1)[None]
+        tangential = e @ qb.T - x * radial
+        p0, p1 = np.ones_like(x), x                                   # Legendre P_{n-1}, P_n and the derivative P_n'
+        d0, d1 = np.zeros_like(x), np.ones_like(x)
+        power, total = np.ones_like(tb), np.zeros_like(x)
+        for n in range(1, orders + 1):
+            total += f[n - 1] * power * (n * p1 * radial + d1 * tangential)
+            p0, p1 = p1, ((2 * n + 1) * x * p1 - n * p0) / (n + 1)
+            d0, d1 = d1, d0 + (2 * n + 1) * p0
+            power = power * tb
+        out[:, b:b + step] = total / (4 * np.pi * sigma[0] * R ** 2)
+    return out - out.mean(0, keepdims=True) if average_reference else out
+
+
 def sphere_meg(moment, positions_m, axes, sensor_positions_m, sensor_orientations, first_moment=None,
                center_m=(0.0, 0.0, 0.0), step_m: float = 1e-5):
     """(T, S) field (T) of cells with dipole `moment` (T, N) along unit `axes` (N, 3) at `positions_m` (N, 3), e.g.
@@ -406,6 +477,29 @@ def tree_membrane_area(xyz_m, radius_m, parent, spine_factor=1.0):
     return out
 
 
+def _tree_system(xyz_m, radius_m, parent, rm, ri, cm, freq_hz, spine_factor):
+    """Conductance matrix of a passive tree (or forest) and its parts: node positions, child and parent index, vector and
+    axial conductance of each segment, membrane admittance of each node, sparse matrix (n, n)."""
+    from scipy.sparse import coo_matrix
+    pos = np.asarray(xyz_m, np.float64).reshape(-1, 3)
+    rad = np.asarray(radius_m, np.float64).reshape(-1)
+    par = np.asarray(parent, np.int64).reshape(-1)
+    n = len(pos)
+    child = np.flatnonzero(par >= 0)
+    p = par[child]
+    seg = pos[child] - pos[p]
+    length = np.maximum(np.linalg.norm(seg, axis=1), 1e-9)
+    a = np.maximum(0.5 * (rad[child] + rad[p]), 1e-8)
+    g = np.pi * a ** 2 / (ri * length)
+    node_area = tree_membrane_area(pos, rad, par, spine_factor)
+    jw = 1j * 2 * np.pi * freq_hz if freq_hz else 0.0
+    y = node_area * (1.0 / rm + jw * cm)
+    rows = np.concatenate([child, p, child, p, np.arange(n)])
+    cols = np.concatenate([child, p, p, child, np.arange(n)])
+    vals = np.concatenate([g, g, -g, -g, y]).astype(complex if freq_hz else float)
+    return pos, child, p, seg, g, y, coo_matrix((vals, (rows, cols)), shape=(n, n)).tocsc()
+
+
 def tree_currents(xyz_m, radius_m, parent, inputs, rm: float = 3.89, ri: float = 2.03, cm: float = 0.005,
                   freq_hz: float = 0.0, spine_factor=1.0):
     """Currents of a passive neuron with a reconstructed dendritic tree (e.g. `neurogenesis.arbors.read_swc`, axon
@@ -422,33 +516,79 @@ def tree_currents(xyz_m, radius_m, parent, inputs, rm: float = 3.89, ri: float =
     Returns dict: seg_mid (n - roots, 3) segment midpoints; seg_moment (K, n - roots, 3) primary current dipole of
     each segment (A·m), the sources of the magnetic field; dipole (K, 3) their sum; node_currents (K, n)
     transmembrane currents (A, outward positive, inputs included, summing to 0), the sources of the LFP."""
-    from scipy.sparse import coo_matrix
     from scipy.sparse.linalg import splu
-    pos = np.asarray(xyz_m, np.float64).reshape(-1, 3)
-    rad = np.asarray(radius_m, np.float64).reshape(-1)
-    par = np.asarray(parent, np.int64).reshape(-1)
+    pos, child, p, seg, g, y, mat = _tree_system(xyz_m, radius_m, parent, rm, ri, cm, freq_hz, spine_factor)
     inp = np.asarray(inputs, np.float64).reshape(len(pos), -1)
-    n = len(pos)
-    child = np.flatnonzero(par >= 0)
-    p = par[child]
-    seg = pos[child] - pos[p]
-    length = np.maximum(np.linalg.norm(seg, axis=1), 1e-9)
-    a = np.maximum(0.5 * (rad[child] + rad[p]), 1e-8)
-    g = np.pi * a ** 2 / (ri * length)
-    node_area = tree_membrane_area(pos, rad, par, spine_factor)
-    jw = 1j * 2 * np.pi * freq_hz if freq_hz else 0.0
-    y = node_area * (1.0 / rm + jw * cm)
-    rows = np.concatenate([child, p, child, p, np.arange(n)])
-    cols = np.concatenate([child, p, p, child, np.arange(n)])
-    vals = np.concatenate([g, g, -g, -g, np.zeros(n)]).astype(complex if freq_hz else float)
-    vals[-n:] = y
-    mat = coo_matrix((vals, (rows, cols)), shape=(n, n)).tocsc()
     v = splu(mat).solve(inp.astype(mat.dtype))                       # (n, K)
     i_ax = g[:, None] * (v[p] - v[child])                              # parent -> child, (n_seg, K)
     seg_moment = i_ax.T[:, :, None] * seg[None]                        # (K, n_seg, 3)
     node = (y[:, None] * v - inp).T
     return dict(seg_mid=0.5 * (pos[child] + pos[p]), seg_moment=seg_moment, dipole=seg_moment.sum(1),
                 node_currents=node)
+
+
+def arbor_dipoles(store, unit_m: float, compartments=("soma", "dendrite", "neurite", "undefined"), rm: float = 3.89,
+                  ri: float = 2.03, cm: float = 0.005, freq_hz: float = 0.0, spine_factor: float = 1.0):
+    """(nodes, 3) current dipole (A·m) of the whole cell for a current of 1 A entering at each node of an `ArborStore`, all
+    cells at once: the same passive trees as `tree_currents`, solved from the output side. The dipole is a linear function
+    of the inputs, so three solves of the (symmetric) tree matrix give it for every node: O(nodes), where one solve per
+    synapse would cost O(synapses x nodes).
+
+    `unit_m`: metres per space unit of the store (positions and radii). Only nodes of `compartments`, connected to their root
+    through such nodes, belong to the tree (default: without axons, whose current loops are thin and long); the others
+    get 0. A cell without processes has no dipole. Reversal potentials are ignored (current-based synapses)."""
+    from scipy.sparse.linalg import splu
+    from ..arbors import compartment_id
+    M = store.n_nodes
+    out = np.zeros((M, 3), complex if freq_hz else float)
+    keep = np.isin(store.compartment, [compartment_id(c) for c in compartments])
+    par = store.parent.astype(np.int64)
+    while M:                                                          # a node whose parent is left out is left out too
+        cut = keep & (par >= 0) & ~keep[np.maximum(par, 0)]
+        if not cut.any():
+            break
+        keep[cut] = False
+    idx = np.flatnonzero(keep)
+    if len(idx) == 0:
+        return out
+    new = np.full(M, -1, np.int64)
+    new[idx] = np.arange(len(idx))
+    q = np.where(par[idx] >= 0, new[np.maximum(par[idx], 0)], -1)
+    # nanometre floor on the radius of an isolated root, so that every tree has some membrane
+    pos, child, p, seg, g, _, mat = _tree_system(store.xyz[idx].astype(np.float64) * unit_m,
+                                                 np.maximum(store.radius[idx].astype(np.float64) * unit_m, 1e-9), q, rm, ri,
+                                                 cm, freq_hz, spine_factor)
+    c = np.zeros((len(idx), 3))                                       # dipole = c^T v, c from i_ax = g (v_p - v_child)
+    np.add.at(c, p, g[:, None] * seg)
+    np.add.at(c, child, -g[:, None] * seg)
+    out[idx] = splu(mat).solve(c.astype(mat.dtype))
+    return out
+
+
+def arbor_synaptic_dipoles(spike_times, spike_cells, connectivity, store, unit_m: float, n_cells: int, ticks: int,
+                           tau_ms=5.0, current_per_weight: float = 1.0, latency: int = 1, **tree):
+    """(ticks, n_cells, 3) dipole moment (A·m, float32) of each cell over time, from presynaptic spikes and the place of
+    every synapse on the grown arbor (`post_node` of a `SparseConnectivity`; a synapse without one enters at the root of its
+    cell). Timing, `tau_ms`, `current_per_weight` as in `synaptic_dipoles`; `tree` goes to `arbor_dipoles`. Put each dipole at
+    its cell for `sphere_lead_field` or `sphere_eeg_lead_field`: from centimetres away the size of the cell does not matter."""
+    c = connectivity
+    if tree.get("freq_hz"):
+        raise ValueError("the dipoles over time are quasi-static: use arbor_dipoles for one frequency")
+    unit = arbor_dipoles(store, unit_m, **tree)
+    root = np.full(int(n_cells), -1, np.int64)
+    roots = np.flatnonzero(store.parent < 0)[::-1]                    # the first root of a cell wins
+    root[store.cell[roots]] = roots
+    post = np.asarray(c.post, np.int64)
+    node = np.full(len(post), -1, np.int64) if c.post_node is None else np.asarray(c.post_node, np.int64)
+    node = np.where(node >= 0, node, root[post])
+    if np.any(store.cell[node[node >= 0]] != post[node >= 0]):
+        raise ValueError("post_node points to a node of another cell: the store and the connectivity do not match")
+    m = np.where(node[:, None] >= 0, unit[np.maximum(node, 0)] if len(unit) else 0.0, 0.0).reshape(-1, 3)
+    args = (spike_times, spike_cells, c.pre, post, c.weight, c.delay)
+    kw = dict(n_cells=n_cells, ticks=ticks, tau_ms=tau_ms, current_per_weight=current_per_weight, latency=latency)
+    xy = synaptic_dipoles(*args, m[:, 0], m[:, 1], **kw)
+    z = synaptic_dipoles(*args, m[:, 2], np.zeros(len(post)), **kw)
+    return np.stack([xy["moment"], xy["first_moment"], z["moment"]], axis=2)
 
 
 def csd_current_centre(csd, z_m, dz_m: float = None):

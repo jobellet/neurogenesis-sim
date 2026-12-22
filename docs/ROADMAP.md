@@ -835,8 +835,9 @@ realistic head models (BEM through MNE-Python) as an optional extra.
   node currents, synaptic dipoles over time, spherical-head MEG, realistic heads through MNE-Python, laminar LFP and
   CSD, the current centre from a CSD profile, passive currents of reconstructed trees, depth log evidence,
   cancellation index, sensor caps); study `meg_human_neurons.py` (use case `docs/use-cases/meg-laminar-human-neurons.md`).
-  Not done: EEG, dipoles from grown arbors (N-phase morphologies), application to laminar recordings, the published
-  inversion software (laMEG).
+  EEG on a head of concentric shells (`sphere_eeg_lead_field`; equal to LFPykit's four-sphere model to 2e-7) and dipoles
+  of grown arbors (`arbor_dipoles`, `arbor_synaptic_dipoles`) are done.
+  Not done: EEG in realistic heads, application to laminar recordings, the published inversion software (laMEG).
 
 **J13. Citable releases.** `CITATION.cff`, a Zenodo DOI per tagged release, and a JOSS paper (`paper.md`) once the
 repository is public.
