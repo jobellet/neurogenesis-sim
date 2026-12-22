@@ -156,6 +156,21 @@ Measurements on grown networks and their activity (layout and rules for new meas
    :members: raster, spike_statistics, compare
 ```
 
+## Data as fields, arbors and targets
+```{eval-rst}
+.. automodule:: neurogenesis.data.expression
+   :members: read_expression_grid, expression_field, structure_centres, box_transform, fit_transform
+
+.. automodule:: neurogenesis.data.morphologies
+   :members: read_morphologies, from_neurom, from_navis, to_navis
+
+.. automodule:: neurogenesis.data.recordings
+   :members: Recording, read_nwb, from_neo, recording_targets, psth_target
+
+.. automodule:: neurogenesis.analysis.spikes
+   :members: raster, spike_statistics, psth
+```
+
 ## Bridge
 ```{eval-rst}
 .. automodule:: neurogenesis.bridge.ngb

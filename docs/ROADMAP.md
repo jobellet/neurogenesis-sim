@@ -798,6 +798,8 @@ licence and citation.
 
 **J9. Recordings as fit targets.** Spike data from NWB (pynwb units tables) and neo spike trains, reduced to target
 statistics (rates, CV, correlations, PSTHs) for `Fit` Params (E2) and validation (E4).
+- **Status:** done: `neurogenesis.data.recordings` (`read_nwb`, `from_neo`, `recording_targets` with bootstrap errors as
+  scales, `psth_target`), `neurogenesis.analysis.spikes`, and the fit metrics `spike_statistic` and `psth_distance`.
 
 **J10. Shared connectivity metrics.** One metrics library used by I5, E2 and E4, with the vocabulary of statistical
 connectome analysis: distance-dependent connection probability, degree and weight distributions, reciprocity, motif

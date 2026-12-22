@@ -57,9 +57,10 @@ Optional dependency extras declared in `pyproject.toml`:
 | `nir` | `nir>=1.0.0` | NIR graph export / import (`neurogenesis.interop.nir`) |
 | `pynn` | `PyNN>=0.12`, `brian2>=2.8` | running the script of the PyNN export (`neurogenesis.interop.pynn`) |
 | `neuroml` | `libNeuroML>=0.6` | NeuroML 2 export (`neurogenesis.interop.neuroml`) |
+| `recordings` | `pynwb>=2.5`, `neo>=0.12` | NWB files and neo spike trains as fit targets (`neurogenesis.data.recordings`) |
 | `morphology` | `neurom>=4.0` | Neurolucida and H5 morphologies (`neurogenesis.data.morphologies`); other formats need `pip install navis` (GPL-3.0) |
 | `data` | `pyarrow` | Parquet and Feather connectome table streaming (`neurogenesis.data`) |
-| `test` | `pytest`, `jsonschema`, `h5py`, `libsonata` (non-Windows), `numba`, `nir`, `mne`, `nibabel`, `PyNN`, `brian2`, `libNeuroML`, `neurom`, `navis` | full test suite |
+| `test` | `pytest`, `jsonschema`, `h5py`, `libsonata` (non-Windows), `numba`, `nir`, `mne`, `nibabel`, `PyNN`, `brian2`, `libNeuroML`, `neurom`, `navis`, `pynwb`, `neo` | full test suite |
 
 ## Browser viewer
 The viewer is a static web app (TypeScript + three.js) in `viz/`:

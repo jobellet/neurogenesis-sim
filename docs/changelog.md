@@ -21,6 +21,8 @@
 - Morphologies through NeuroM and navis (J7): `neurogenesis.data.read_morphologies`, `from_neurom`, `from_navis`, `to_navis`.
 - Gene-expression grids as fields (J8): `neurogenesis.data.expression` (`expression_field`, `read_expression_grid`,
   `box_transform`, `fit_transform`, `structure_centres`) and the field operation `Transformed`.
+- Recordings as fit targets (J9): `neurogenesis.data.recordings` (NWB, neo), `neurogenesis.analysis.spikes`, fit metrics
+  `spike_statistic` and `psth_distance`. Targets of one evaluation share the simulation.
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).

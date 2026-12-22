@@ -131,6 +131,63 @@ def _firing_rate(t: Tissue, o: Dict[str, Any]) -> float:
     return float(spikes[:, idx].sum() * 1000.0 / (ticks * max(1, len(idx))))
 
 
+_RASTERS: Optional[Dict[Any, np.ndarray]] = None              # rasters shared by the targets of one `target_loss` call
+
+
+def _spike_raster(t: Tissue, o: Dict[str, Any]) -> np.ndarray:
+    """(ticks, cells) raster of a `lif_int` run of `warmup` (default 200) + `ticks` (default 2000) ticks, without the
+    warm-up. Input: a constant `ext_current` to all cells, and with `events` (ms after the warm-up) a current `amplitude`
+    for `duration` ms (default 10) to the cells selected by `input_region` / `input_cell_type`."""
+    from .stages.refinement import simulate_tissue
+    ticks, warmup = int(o.get("ticks", 2000)), int(o.get("warmup", 200))
+    events = np.asarray(o.get("events", ()), np.float64)
+    key = (ticks, warmup, int(o.get("ext_current", 0)), int(o.get("sim_seed", 0)), tuple(events.tolist()),
+           repr([o.get(k) for k in ("amplitude", "duration", "input_region", "input_cell_type")]))
+    if _RASTERS is not None and key in _RASTERS:
+        return _RASTERS[key]
+    n = len(t.alive)
+    ext = np.full(n, int(o.get("ext_current", 0)), np.int32)
+    if len(events):
+        on = np.zeros(warmup + ticks, bool)
+        for e in np.round(events).astype(int) + warmup:
+            on[max(0, e):max(0, e + int(o.get("duration", 10)))] = True
+        ext = np.tile(ext, (warmup + ticks, 1))
+        ext[np.ix_(on, select(t, o, "input_"))] += int(o.get("amplitude", 0))
+    out = simulate_tissue(t, warmup + ticks, int(o.get("sim_seed", 0)), ext)[warmup:]
+    if _RASTERS is not None:
+        _RASTERS[key] = out
+    return out
+
+
+@register_metric("spike_statistic")
+def _spike_statistic(t: Tissue, o: Dict[str, Any]) -> float:
+    """One statistic of the selected cells in a `lif_int` run (`_spike_raster`: ticks, warmup, ext_current, events ...):
+    `statistic` = rate (Hz), cv (of the inter-spike intervals) or pair_correlation (in bins of `bin_ms`, default 20). 0
+    where the network is too silent for it."""
+    from .analysis.spikes import spike_statistics
+    name = o.get("statistic", "rate")
+    if name not in ("rate", "cv", "pair_correlation"):
+        raise ValueError(f"unknown spike statistic {name!r} (rate, cv, pair_correlation)")
+    t = copy.deepcopy(t)
+    t.compact()
+    value = spike_statistics(_spike_raster(t, o), select(t, o), int(o.get("bin_ms", 20)))[name]
+    return value if np.isfinite(value) else 0.0
+
+
+@register_metric("psth_distance")
+def _psth_distance(t: Tissue, o: Dict[str, Any]) -> float:
+    """Root mean square difference (Hz) between the event histogram of the selected cells and `reference` (Hz per bin of
+    `bin_ms`, default 10, from `before` ms ahead of the event). The events and the current they switch on are those of
+    `_spike_raster`."""
+    from .analysis.spikes import psth
+    ref = np.asarray(o["reference"], np.float64)
+    before, bin_ms = float(o.get("before", 100.0)), float(o.get("bin_ms", 10.0))
+    t = copy.deepcopy(t)
+    t.compact()
+    _, rate = psth(_spike_raster(t, o), o["events"], before, len(ref) * bin_ms - before, bin_ms, select(t, o))
+    return float(np.sqrt(np.mean((rate - ref) ** 2)))
+
+
 def _subgraph(t: Tissue, o: Dict[str, Any], weights: bool = False):
     """(pre, post, n) of the connections among the selected cells, renumbered 0..n-1; with `weights`, also their weights."""
     idx = select(t, o)
@@ -280,7 +337,17 @@ def _temporal_barcode_distance(t: Tissue, o: Dict[str, Any]) -> float:
 
 
 def target_loss(tissue: Tissue, targets: Sequence[Dict[str, Any]]) -> Tuple[float, List[float]]:
-    """(sum_k weight ((metric - value) / scale)^2, list of metric values) of one tissue."""
+    """(sum_k weight ((metric - value) / scale)^2, list of metric values) of one tissue. Targets that need the same
+    simulation share it."""
+    global _RASTERS
+    outer, _RASTERS = _RASTERS, {}
+    try:
+        return _target_loss(tissue, targets)
+    finally:
+        _RASTERS = outer
+
+
+def _target_loss(tissue: Tissue, targets: Sequence[Dict[str, Any]]) -> Tuple[float, List[float]]:
     loss, values = 0.0, []
     for tg in targets:
         m_name = tg.get("metric") or tg.get("target")

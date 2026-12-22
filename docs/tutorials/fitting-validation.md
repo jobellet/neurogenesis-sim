@@ -35,8 +35,22 @@ developmental noise. The optimiser is a CMA-ES on the [0, 1]-coded values (gradi
 | `synapse_count`, `mean_in_degree` | `pre_region`, `pre_cell_type`, `post_region`, `post_cell_type` | synapses; synapses per post cell |
 | `connection_probability` | pre / post selectors, `d_min`, `d_max` | fraction of pairs at that distance that are connected |
 | `firing_rate` | selectors, `ticks` (500), `ext_current` (0), `sim_seed` | mean rate (Hz) in a `lif_int` simulation |
+| `spike_statistic` | `statistic` = `rate`, `cv` or `pair_correlation`; selectors, `ticks` (2000), `warmup` (200), `ext_current` (0), `bin_ms` (20), `sim_seed` | rate (Hz), coefficient of variation of the inter-spike intervals, or mean pairwise correlation of the counts |
+| `psth_distance` | `reference` (Hz per bin), `events` (ms), `before` (100), `bin_ms` (10), input current: `amplitude`, `duration` (10), `input_region`, `input_cell_type` | root mean square difference (Hz) from an event histogram |
 
 Add your own with `@register_metric("name")` on a function `(tissue, options) -> float`.
+
+**Targets from recordings.** `neurogenesis.data.recordings` turns an NWB file or neo spike trains into targets for the last
+two metrics, each with its standard error over the recorded units as `scale`:
+```python
+from neurogenesis.data import psth_target, read_nwb, recording_targets
+rec = read_nwb("session.nwb")                       # pip install "neurogenesis-sim[recordings]"
+rec = rec.select(rec.units["quality"] == "good")    # columns of the units table
+targets = recording_targets(rec, cell_type=1, ticks=5000)
+targets.append(psth_target(rec, rec.events["start_time"], input_region=2, amplitude=300))
+```
+Sorted units are usually the more active cells, so their mean rate tends to exceed that of a whole population. Read with two
+sessions of DANDI:000006 (66 and 50 units).
 
 **What the data can constrain.** Before searching, `fit` measures the Jacobian of the metrics with respect to the Fit
 values (central differences over ±5 % of each range, on the fitting seeds; `neurogenesis.fitting.jacobian`) and warns:

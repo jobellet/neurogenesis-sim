@@ -21,6 +21,7 @@ sandbox has no attribution or licence header from another project.
 | PyNN, brian2 (optional extra `pynn`; tests) | CeCILL-2.1 | running the script of the PyNN export; never vendored |
 | libNeuroML (optional extra `neuroml`; tests) | BSD-2-Clause | NeuroML 2 export and validation |
 | NeuroM, MorphIO (optional extra `morphology`; tests) | BSD-3-Clause, Apache-2.0 | reading morphologies |
+| pynwb, neo (optional extra `recordings`; tests) | BSD-3-Clause | reading recordings |
 | navis (tests; only if installed by the user) | GPL-3.0 | reading and exchanging skeletons (`neurogenesis.data.morphologies`); never vendored, in no extra but `test` |
 | NEST, NEURON, pyNeuroML with jNeuroML | GPL-2.0-or-later, BSD-3-Clause, LGPL-3.0 | only if installed: `scripts/compare_simulators.py`; never vendored |
 | sphinx, sphinx-rtd-theme, myst-parser, sphinx-copybutton (documentation build only) | BSD-2-Clause / MIT | the documentation site |
