@@ -748,7 +748,7 @@ path, **opts) -> ExportReport`, `import_network(fmt, path) -> SNNNetwork`, `form
 approximated / dropped, as JSON); the shared dynamics mapping; CLI `python -m neurogenesis export <network> --format
 <fmt> --out <path>` and `python -m neurogenesis import`. Accepts network JSON, NGB1 or an `SNNNetwork`.
 
-**J2. SONATA (input and output). Status: done (`neurogenesis/interop/sonata.py`); BMTK / NEST run pending (J6).** Nodes and edges in HDF5 with node / edge type CSVs and a circuit config (Dai et al.
+**J2. SONATA (input and output). Status: done (`neurogenesis/interop/sonata.py`); run in NEST through PyNN (J6), BMTK not run.** Nodes and edges in HDF5 with node / edge type CSVs and a circuit config (Dai et al.
 2020), so BMTK, NEST (via its SONATA reader), NEURON and libsonata tools can read grown circuits. SONATA is the primary export: it is the only target that carries
 sparse connectivity, per-synapse delays and extra attributes. Every neuron and synapse field is stored raw (`ngs_*`,
 lossless round trip, tested); positions as x, y, z; one population and one attribute group `0` (all libsonata reads);
@@ -763,18 +763,20 @@ and other NIR backends. LIF neurons map to CubaLIF with continuous-time ODE para
 is per channel), and its time units are not enforced: suited to small modules only (N <= 2048, O(N²) connectivity); refractoriness and delays are
 reported as approximated, and the time step dt = 1 ms is written explicitly. Drivers become external input channels (`drivers="input"`) or are dropped (reported). Export (`export_nir`) and import (`import_nir`) in `neurogenesis.interop.nir`.
 
-**J4. PyNN (output).** A self-contained script plus `.npz` arrays: populations of `IF_curr_exp` with the shared
-mapping (C_m in nF, weights in nA), positions, `FromListConnector` (pre, post, weight, delay) projections, drivers as
-`SpikeSourcePoisson` where possible; runs on PyNN's backends (NEST, NEURON, Brian 2) and SpiNNaker (sPyNNaker).
-PyNN can also read SONATA (`pyNN.serialization.import_from_sonata`), which J6 uses as a cross-check.
+**J4. PyNN (output). Status: done (`neurogenesis/interop/pynn.py`).** A self-contained script plus `.npz` arrays:
+populations of `IF_curr_exp` with the shared mapping (C_m in nF, weights in nA), positions, `FromListConnector` projections.
+Poisson drivers become `SpikeSourcePoisson`, bursters `SpikeSourceArray`; a driver with inputs becomes a cell and a source;
+`replay` replaces the drivers by given spikes. Run with Brian 2 (tested in CI), NEST and NEURON; sPyNNaker not run.
 
-**J5. NeuroML 2 (output).** `iafRefCell`-type cells, exponential synapses, populations with instance positions,
-projections with weights and delays, written with libNeuroML and validated with its validator; for Open Source Brain
-and NEURON / NetPyNE import.
+**J5. NeuroML 2 (output). Status: done (`neurogenesis/interop/neuroml.py`).** `IF_curr_exp` cells (the current-based cell of
+the NeuroML core with a time constant), `expCurrSynapse`, populations with instance positions, projections with weights and
+delays, written with libNeuroML and checked with its validator, plus a LEMS file that runs it. Run with jNeuroML; its
+translations to NEURON and NetPyNE were not run.
 
-**J6. Cross-simulator checks.** For each exporter with a runnable target, simulate reference networks there and in
-`lif_int` and compare spike statistics (rates, CV of ISIs, pairwise correlations) with declared tolerances, report only.
-Documents how close the exported model is, without claiming equivalence.
+**J6. Cross-simulator checks. Status: done (`neurogenesis/interop/compare.py`, `scripts/compare_simulators.py`).** Reference
+networks run in Brian 2, NEST, NEURON (PyNN), jNeuroML (NeuroML 2) and NEST (SONATA read by PyNN) against `lif_int`: rates,
+CV of ISIs, pairwise correlations and the agreement of rates, with declared tolerances, report only
+(`docs/integration/other-simulators.md`). All inside the tolerances, without claiming equivalence. BMTK was not run.
 
 **J7. Morphologies in (with N4).** SWC and other skeleton formats through `navis` or `neurom` (no hand-written parser),
 into the morphology store of N1, in the frames of I3.

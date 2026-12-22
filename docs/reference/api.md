@@ -142,6 +142,18 @@ Measurements on grown networks and their activity (layout and rules for new meas
 
 .. automodule:: neurogenesis.interop.sonata
    :members: export_sonata, import_sonata
+
+.. automodule:: neurogenesis.interop.pynn
+   :members: export_pynn
+
+.. automodule:: neurogenesis.interop.neuroml
+   :members: export_neuroml
+
+.. automodule:: neurogenesis.interop.flat
+   :members: FlatNetwork, flatten, burst_times
+
+.. automodule:: neurogenesis.interop.compare
+   :members: raster, spike_statistics, compare
 ```
 
 ## Bridge

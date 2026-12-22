@@ -18,6 +18,9 @@ sandbox has no attribution or licence header from another project.
 | pytest, jsonschema (tests) | MIT | tests |
 | h5py (optional extra `sonata`) | BSD-3-Clause | SONATA export / import (`neurogenesis.interop`) |
 | libsonata (tests only) | LGPL-3.0 | reference SONATA reader in the tests; never vendored |
+| PyNN, brian2 (optional extra `pynn`; tests) | CeCILL-2.1 | running the script of the PyNN export; never vendored |
+| libNeuroML (optional extra `neuroml`; tests) | BSD-2-Clause | NeuroML 2 export and validation |
+| NEST, NEURON, pyNeuroML with jNeuroML | GPL-2.0-or-later, BSD-3-Clause, LGPL-3.0 | only if installed: `scripts/compare_simulators.py`; never vendored |
 | sphinx, sphinx-rtd-theme, myst-parser, sphinx-copybutton (documentation build only) | BSD-2-Clause / MIT | the documentation site |
 | GitHub Actions: actions/* (checkout, setup-python, setup-node, upload/download-artifact, upload-pages-artifact, deploy-pages), dorny/paths-filter, dawidd6/action-download-artifact | MIT | CI only, not distributed |
 

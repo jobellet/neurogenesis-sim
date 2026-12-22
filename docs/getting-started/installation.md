@@ -55,8 +55,10 @@ Optional dependency extras declared in `pyproject.toml`:
 | `fast` | `numba>=0.59` | event-driven CPU kernel (`neurogenesis.spiking.numba_backend`) |
 | `sonata` | `h5py` | SONATA circuit export / import (`neurogenesis.interop.sonata`) |
 | `nir` | `nir>=1.0.0` | NIR graph export / import (`neurogenesis.interop.nir`) |
+| `pynn` | `PyNN>=0.12`, `brian2>=2.8` | running the script of the PyNN export (`neurogenesis.interop.pynn`) |
+| `neuroml` | `libNeuroML>=0.6` | NeuroML 2 export (`neurogenesis.interop.neuroml`) |
 | `data` | `pyarrow` | Parquet and Feather connectome table streaming (`neurogenesis.data`) |
-| `test` | `pytest`, `jsonschema`, `h5py`, `libsonata` (non-Windows), `numba`, `nir` | full test suite |
+| `test` | `pytest`, `jsonschema`, `h5py`, `libsonata` (non-Windows), `numba`, `nir`, `mne`, `nibabel`, `PyNN`, `brian2`, `libNeuroML` | full test suite |
 
 ## Browser viewer
 The viewer is a static web app (TypeScript + three.js) in `viz/`:

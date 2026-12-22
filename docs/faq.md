@@ -48,6 +48,7 @@ GPUs, install `pip install -U "jax[cuda12]"` and control GPU memory pre-allocati
 `XLA_PYTHON_CLIENT_MEM_FRACTION` ({doc}`integration/cluster`).
 
 **How do I export a grown network to NEST, NEURON, Brian 2, or neuromorphic tools?**
-Use `python -m neurogenesis export network.json --format sonata --out circuit/` for SONATA (read by BMTK, libsonata,
-and PyNN) or `--format nir --out circuit.nir` for NIR (snnTorch, Norse, Lava). Both print an `ExportReport` listing
+Use `python -m neurogenesis export network.json --format pynn --out out/` for a PyNN script that runs in NEST, NEURON and
+Brian 2, `--format neuroml` for NeuroML 2, `--format sonata --out circuit/` for SONATA (read by BMTK and libsonata) or
+`--format nir --out circuit.nir` for NIR (snnTorch, Norse, Lava). All print an `ExportReport` listing
 exact, approximated, and dropped attributes ({doc}`integration/other-simulators`).

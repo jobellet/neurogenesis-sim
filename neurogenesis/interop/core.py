@@ -18,6 +18,8 @@ _FORMATS: Dict[str, dict] = {}
 _BUILTIN = {
     "sonata": "neurogenesis.interop.sonata",
     "nir": "neurogenesis.interop.nir",
+    "pynn": "neurogenesis.interop.pynn",
+    "neuroml": "neurogenesis.interop.neuroml",
 }
 
 

@@ -10,6 +10,8 @@
 | CSR arrays | `row_ptr`, `col_idx`, `weights`, `delays` | `net.to_csr()` | kernels |
 | SONATA | nodes / edges HDF5, type tables, circuit config, for BMTK, NEST, NEURON, libsonata | `neurogenesis.interop` (`export_network(net, "sonata", dir)`, `import_network`) | {doc}`other-simulators` |
 | NIR | Neuromorphic Intermediate Representation HDF5 graph (`CubaLIF` + `Linear`) | `neurogenesis.interop` (`export_network(net, "nir", path)`, `import_network`) | {doc}`other-simulators` |
+| PyNN | self-contained script and `.npz` arrays, for NEST, NEURON, Brian 2 | `neurogenesis.interop` (`export_network(net, "pynn", dir)`), output only | {doc}`other-simulators` |
+| NeuroML 2 | network file and LEMS simulation, for jNeuroML, NEURON, NetPyNE | `neurogenesis.interop` (`export_network(net, "neuroml", dir)`), output only | {doc}`other-simulators` |
 | SWC | neuron morphologies (skeletons) | `neurogenesis.arbors.read_swc`, `write_swc`; connectome skeletons with simplification: `neurogenesis.data.skeletons` | {doc}`../reference/stages` (arbors) |
 | Voxel masks & atlas volumes | `.npz` boolean occupancy masks (`mask`, `origin`, `voxel_size` / `affine`); `.nrrd` / `.mhd` annotation volumes | `VoxelMaskGeometry.from_npz`, `neurogenesis.data.atlas` | {doc}`../reference/stages` (geometry) |
 | Dataset manifests & profiles | connectome table specs (`datasets/<id>.json`) and provenance-tracked parameter profiles (`profiles/*.json`) | `neurogenesis.data.catalogue`, `neurogenesis.profiles` | {doc}`../tutorials/connectome-data`, {doc}`../reference/profiles` |

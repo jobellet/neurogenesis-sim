@@ -14,6 +14,10 @@
 - Growth history of arbors (N6): `grow_arbors` option `record_growth`, `ArborStore.at_step`, `temporal_barcodes`,
   `temporal_barcode_distance` and the fit metric of that name.
 - Receptive fields (E2): `neurogenesis.analysis.receptive_fields` and the fit metric `receptive_field`.
+- Exports to PyNN (J4: NEST, NEURON, Brian 2) and NeuroML 2 (J5: jNeuroML): formats `pynn` and `neuroml` of
+  `neurogenesis.interop`, with drivers as spike sources or replayed from a raster; `scripts/compare_simulators.py` compares
+  the spike statistics of five routes with `lif_int` (J6). Correction: PyNN reads the SONATA circuits only after one change
+  in `edge_types.csv` (`docs/integration/other-simulators.md`).
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).
