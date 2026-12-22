@@ -791,8 +791,10 @@ licence and citation.
   structure ontologies with descendants, `structure_geometry` → `VoxelMaskGeometry`, `fit_to_box`), used by
   `examples/atlas_relay_mask.py` for the retina → relay example, run on the real P4 annotation of the Allen Developing
   Mouse Brain Atlas (manifest `examples/datasets/allen-devmouse-p4.json`; run 3 of the retina → relay use case, relay
-  shaped by p2A because the P4 3D annotation does not delineate the dLGN). Gene-expression grids as fields and
-  registration between ages are not done.
+  shaped by p2A because the P4 3D annotation does not delineate the dLGN). Gene-expression grids: `neurogenesis.data.expression`
+  (`expression_field` with missing voxels, smoothing and scaling; registration by boxes or landmarks, also between the atlases
+  of two ages, with `Transformed` fields). Linear maps only: no deformable registration. Tested on synthetic grids in the
+  atlas file formats; not yet run on a downloaded grid (the Allen API was overloaded on 2026-12-22).
 
 **J9. Recordings as fit targets.** Spike data from NWB (pynwb units tables) and neo spike trains, reduced to target
 statistics (rates, CV, correlations, PSTHs) for `Fit` Params (E2) and validation (E4).

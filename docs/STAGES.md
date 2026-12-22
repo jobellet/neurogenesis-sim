@@ -564,7 +564,7 @@ each field to the run's genome (`Field.bind`), so `Param` values inside a field 
   spacing)` locates the pinwheels of any 2D angle grid (winding of 2θ around each grid square, charge ±1/2);
   `bandpass_pinwheels(..., return_pinwheels=True)` also returns the positions and charges of its pinwheels.
 - **Operations** (B5, `ops.py`, NumPy only): `Add(a, b)`, `Subtract(a, b)`, `Multiply(a, b)` (fields or constants),
-  `Threshold(field, threshold, below, above)`, `GaussianSmooth(grid_field, sigma)`, `DistanceTransform(bounds, spacing,
+  `Threshold(field, threshold, below, above)`, `GaussianSmooth(grid_field, sigma)`, `Transformed(field, matrix, offset)` (a field in another frame), `DistanceTransform(bounds, spacing,
   target_points)` (distance to a point set on a grid), `Gradient` (of a grid field, or central differences for any
   field), `DistanceToBoundary` (distance to a geometry's or a label region's boundary, optionally signed, grid-based
   with error under one spacing). Composite fields pass `bind(genome)` to their sub-fields, and
