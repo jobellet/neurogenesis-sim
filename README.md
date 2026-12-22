@@ -42,12 +42,12 @@ The toolbox makes no assumption about species, organ, task or environment. Proje
 geometries, stages, stimuli and objectives, and can publish working circuits (for example a retina with ON/OFF ganglion
 cells) as modules that others reuse as-is.
 
-**Status (2026-11-09).** Implemented and tested: the spiking kernels and neuron models, cost estimates, genomes and
+**Status (2026-12-22).** Implemented and tested: the spiking kernels and neuron models, cost estimates, genomes and
 evolution, modules with a registry and validation assays, geometries and fields, a configurable schedule of developmental
 stages (`docs/STAGES.md`), supervised fitting (CMA-ES, and surrogate gradients of the kernel), quality-diversity search,
 connectome and arbor morphometry measures, connectome data import, pharmacology profiles, branching arbors
 with SWC I/O, SONATA export / import, PyNN and NeuroML 2 export, the bridge, the browser viewer and the macOS app. In progress: the Windows / Linux
-app (H5). Planned: further export formats (J4–J5: PyNN, NeuroML 2). Delays go up to 255 ticks. Configurable stages are young and their API may still change. Everything open is in `docs/ROADMAP.md` (tasks for parallel development, rules in
+app (H5). Delays go up to 255 ticks. Configurable stages are young and their API may still change. Everything open is in `docs/ROADMAP.md` (tasks for parallel development, rules in
 `AGENTS.md`); the generated status section of the AI context file (`scripts/build_context.py`) lists it in one place.
 
 ## What exists today
