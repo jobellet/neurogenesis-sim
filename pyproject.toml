@@ -13,12 +13,14 @@ dependencies = ["numpy>=1.24", "jax>=0.4.30", "matplotlib>=3.7"]
 
 [project.optional-dependencies]
 test = ["pytest", "jsonschema", "h5py", "libsonata; sys_platform != 'win32'", "numba>=0.59", "nir>=1.0.0", "mne>=1.6", "nibabel",
-        "PyNN>=0.12", "brian2>=2.8", "libNeuroML>=0.6"]
+        "PyNN>=0.12", "brian2>=2.8", "libNeuroML>=0.6",
+        "neurom>=4.0", "navis>=1.10"]
 data = ["pyarrow"]
 sonata = ["h5py"]
 nir = ["nir>=1.0.0"]
 pynn = ["PyNN>=0.12", "brian2>=2.8"]   # to run the script that the PyNN export writes; the export needs neither
 neuroml = ["libNeuroML>=0.6"]
+morphology = ["neurom>=4.0"]    # neurogenesis.data.morphologies: Neurolucida .asc and .h5 files
 fast = ["numba>=0.59"]          # neurogenesis.spiking.numba_backend: event-driven CPU kernel
 meg = ["mne>=1.6", "nibabel"]   # neurogenesis.analysis.extracellular.mne_lead_field and the fsaverage example
 

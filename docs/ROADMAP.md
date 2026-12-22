@@ -780,6 +780,8 @@ CV of ISIs, pairwise correlations and the agreement of rates, with declared tole
 
 **J7. Morphologies in (with N4).** SWC and other skeleton formats through `navis` or `neurom` (no hand-written parser),
 into the morphology store of N1, in the frames of I3.
+- **Status:** done: `neurogenesis.data.morphologies` (`read_morphologies` for SWC, Neurolucida and H5 through NeuroM, and
+  the formats of navis; `from_neurom`, `from_navis`, `to_navis`), with the frames, compartment maps and simplification of N4.
 
 **J8. Gene-expression atlases as fields.** Spatial gene-expression grids (e.g. the Allen Developing Mouse Brain Atlas,
 in-situ hybridisation over developmental ages) imported as `GridField`s, registered to a Project's geometry, to drive

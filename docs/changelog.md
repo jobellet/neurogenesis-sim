@@ -18,6 +18,7 @@
   `neurogenesis.interop`, with drivers as spike sources or replayed from a raster; `scripts/compare_simulators.py` compares
   the spike statistics of five routes with `lif_int` (J6). Correction: PyNN reads the SONATA circuits only after one change
   in `edge_types.csv` (`docs/integration/other-simulators.md`).
+- Morphologies through NeuroM and navis (J7): `neurogenesis.data.read_morphologies`, `from_neurom`, `from_navis`, `to_navis`.
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).

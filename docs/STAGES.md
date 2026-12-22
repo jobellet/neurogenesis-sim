@@ -389,7 +389,8 @@ schedule, then freeze) do the same from Python.
 and `cell` (index into the tissue). It lives in `Tissue.morphology` and follows `compact`, `subset` and `concatenate`.
 `path_length_to_root`, `depth` (pointer jumping, O(M log depth)), `take` (drop nodes, children re-attached to the nearest
 kept ancestor), `downsample(step)` and `to_budget(max_nodes_per_cell)` (keep roots, branch points, terminals and
-compartment changes); `read_swc` / `write_swc` for SWC files (`scale` converts units).
+compartment changes); `read_swc` / `write_swc` for SWC files (`scale` converts units);
+`neurogenesis.data.morphologies` (J7) for Neurolucida, H5 and navis formats.
 
 **`grow_arbors` (N2).** Grows neurites from each selected cell's soma for `steps` steps (absent or <= 0 = no-op).
 | Param | Default | Meaning |

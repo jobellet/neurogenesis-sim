@@ -13,6 +13,7 @@
 | PyNN | self-contained script and `.npz` arrays, for NEST, NEURON, Brian 2 | `neurogenesis.interop` (`export_network(net, "pynn", dir)`), output only | {doc}`other-simulators` |
 | NeuroML 2 | network file and LEMS simulation, for jNeuroML, NEURON, NetPyNE | `neurogenesis.interop` (`export_network(net, "neuroml", dir)`), output only | {doc}`other-simulators` |
 | SWC | neuron morphologies (skeletons) | `neurogenesis.arbors.read_swc`, `write_swc`; connectome skeletons with simplification: `neurogenesis.data.skeletons` | {doc}`../reference/stages` (arbors) |
+| Neurolucida `.asc`, morphology `.h5`; `.nml`, `.nmx`, `.json`, `.parquet` skeletons | neuron morphologies | `neurogenesis.data.read_morphologies` (through NeuroM, extra `morphology`; the second group through navis), objects of both packages with `from_neurom`, `from_navis`, `to_navis` | {doc}`../reference/stages` (arbors) |
 | Voxel masks & atlas volumes | `.npz` boolean occupancy masks (`mask`, `origin`, `voxel_size` / `affine`); `.nrrd` / `.mhd` annotation volumes | `VoxelMaskGeometry.from_npz`, `neurogenesis.data.atlas` | {doc}`../reference/stages` (geometry) |
 | Dataset manifests & profiles | connectome table specs (`datasets/<id>.json`) and provenance-tracked parameter profiles (`profiles/*.json`) | `neurogenesis.data.catalogue`, `neurogenesis.profiles` | {doc}`../tutorials/connectome-data`, {doc}`../reference/profiles` |
 | Circuit card (`neurogenesis-card/1`) | validated project, genome, targets, compute cost, and provenance bundle | `python -m neurogenesis share` | {doc}`../catalogue` |
