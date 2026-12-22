@@ -1,7 +1,8 @@
 """Plasticity rules (E1) on struct-of-arrays synapses, in JAX.
 
 `BTSPRule` (behavioural-timescale, one-shot, bidirectional) and `ConsolidationRule` (fast + slow components,
-tagging and capture), C28. `STDPRule`: pair-based spike-timing-dependent plasticity with pre / post traces, hard or soft bounds, optional integer
+tagging and capture), C28. `CaptureSignal` (the slow cell-wide signal that gates capture) and `run_plastic` (a simulation
+in which the cells' own plateau potentials drive these rules), C29. `STDPRule`: pair-based spike-timing-dependent plasticity with pre / post traces, hard or soft bounds, optional integer
 traces (Bi, 1998, Journal of Neuroscience; Song, 2000, Nature Neuroscience). `HebbianRule`: Hebbian growth
 with subtractive or multiplicative normalisation (Miller, 1994, Neural Computation) or Oja's rule (Oja, 1982,
 Journal of Mathematical Biology). `ThreeFactorRule`: eligibility trace times a
@@ -378,3 +379,90 @@ class ConsolidationRule:
 
     def declared_cost(self, num_neurons: int, num_synapses: int, ticks: int) -> Tuple[int, int]:
         return num_synapses * 8, num_synapses * ticks * 5
+
+
+class CaptureSignal:
+    """Cell-wide capture signal (C29): the slow variable that turns a tagged, labile change into a lasting one.
+
+    Strong activity makes a cell synthesise plasticity-related products, which serve every tagged synapse of the cell for a
+    while; neuromodulators gate the synthesis (Frey & Morris 1997, Nature 385:533-536; Redondo & Morris 2011, Nat Rev
+    Neurosci 12:17-30). Model: one number p in [0, 1] per cell::
+
+        p <- p exp(-1 / tau) + rate x drive x modulator x (1 - p)
+
+    `drive` (N,): events of the cell in this tick (plateau potentials, or spikes). `modulator`: scalar or (N,). The gate of
+    `ConsolidationRule` is `gate(p, post)`, one value per synapse. `tau` in ms (default 10 minutes). `rate` 0 = off (p stays
+    0, so nothing is captured)."""
+
+    def __init__(self, rate: float = 0.0, tau: float = 600_000.0):
+        if not 0.0 <= rate <= 1.0 or tau <= 0:
+            raise ValueError("CaptureSignal: rate must be in [0, 1] and tau > 0")
+        self.rate, self.tau = float(rate), float(tau)
+        self.loss = float(-jnp.expm1(-1.0 / tau))              # 1 - exp(-1 / tau), exact for slow signals
+
+    def init_state(self, num_neurons: int) -> jnp.ndarray:
+        return jnp.zeros(num_neurons, jnp.float32)
+
+    def step(self, p: jnp.ndarray, drive: jnp.ndarray, modulator: Union[float, jnp.ndarray] = 1.0) -> jnp.ndarray:
+        x = jnp.clip(self.rate * jnp.asarray(drive, jnp.float32) * modulator, 0.0, 1.0)
+        return p - self.loss * p + x * (1.0 - p)
+
+    @staticmethod
+    def gate(p: jnp.ndarray, post: jnp.ndarray) -> jnp.ndarray:
+        return p[post]
+
+    def declared_cost(self, num_neurons: int, num_synapses: int, ticks: int) -> Tuple[int, int]:
+        return num_neurons * 4, num_neurons * ticks * 6
+
+
+def run_plastic(net, ext, btsp: BTSPRule, model: str = "active_dendrite", consolidation: Optional[ConsolidationRule] = None,
+                capture: Optional[CaptureSignal] = None, modulator: Union[float, jnp.ndarray] = 1.0, plastic=None,
+                seed: int = 12345) -> dict:
+    """Simulates a network whose weights change while it runs, driven by the cells' own plateau potentials (C29).
+
+    ext: (ticks, N) int32 external current. `model`: a neuron model whose state has `plateau` events
+    (`models.active_dendrite`). `btsp` changes the weights of the plastic synapses at every tick. With `consolidation`, these
+    changes are labile and are captured through `capture` (gate 1 without it); `modulator`: a number or (ticks,), gates the
+    capture signal. `plastic`: (E,) bool (default: the network's `plastic` mask from development, else every excitatory
+    synapse). Returns numpy arrays: `spikes` and `plateaus` (ticks, N), `weights` (E,) in the order of the network's synapse
+    arrays, `capture` (ticks, N) or None. The network is not changed. O(ticks x (N + E)) time, O(ticks x N) memory."""
+    import numpy as np
+    from .jax_backend import pack
+    from .models import get_model
+    mdl = get_model(model)
+    arr = {k: jnp.asarray(v) for k, v in pack(net).items()}
+    st = mdl.init_state(arr, seed)
+    if "plateau" not in st:
+        raise ValueError(f"run_plastic: the model {model!r} makes no plateau potentials; use 'active_dendrite' or a variant of it")
+    N, E, ext = int(arr["n"]), int(np.sum(np.asarray(arr["valid"]))), jnp.asarray(ext, jnp.int32)
+    if ext.ndim != 2 or ext.shape[1] != N:
+        raise ValueError(f"run_plastic: ext must be (ticks, {N}), got {ext.shape}")
+    w0 = arr["weight"].astype(jnp.float32)
+    if plastic is None:
+        plastic = getattr(net, "_plastic", None)
+    mask = np.zeros(len(w0), bool)
+    mask[:E] = np.asarray(w0[:E]) > 0 if plastic is None else np.asarray(plastic, bool)
+    mask, post = jnp.asarray(mask), arr["post"].astype(jnp.int32)
+    mod = jnp.broadcast_to(jnp.asarray(modulator, jnp.float32), (ext.shape[0],))
+    cons = consolidation if consolidation is not None else ConsolidationRule()
+    slow, fast = cons.init_state(w0)
+    et, is_ = btsp.init_state(N, len(w0))
+
+    def step(carry, x):
+        st, slow, fast, et, is_, p = carry
+        cur, m = x
+        w = cons.weight(slow, fast)
+        st, spikes, arrivals = mdl.tick(dict(arr, weight=w), st, cur)
+        event = st["plateau"].astype(jnp.float32)
+        w_new, et, is_ = btsp.step(w, post, arrivals.astype(jnp.float32), event, et, is_)
+        gate = 1.0
+        if capture is not None:
+            p = capture.step(p, event, m)
+            gate = capture.gate(p, post)
+        slow, fast = cons.step(slow, fast, jnp.where(mask, w_new - w, 0.0), gate)
+        return (st, slow, fast, et, is_, p), (spikes, st["plateau"], p if capture is not None else jnp.zeros(0))
+
+    p0 = (capture or CaptureSignal()).init_state(N)
+    (_, slow, fast, *_), (spikes, plateaus, trace) = jax.lax.scan(step, (st, slow, fast, et, is_, p0), (ext, mod))
+    return dict(spikes=np.asarray(spikes), plateaus=np.asarray(plateaus), weights=np.asarray(cons.weight(slow, fast))[:E],
+                capture=np.asarray(trace) if capture is not None else None)

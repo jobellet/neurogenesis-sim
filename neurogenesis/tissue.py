@@ -16,7 +16,8 @@ _SYNAPSE_OPTIONAL = {"pre_node": (np.int32, -1), "post_node": (np.int32, -1),
                      "path_length": (np.float32, np.nan), "dendritic_distance": (np.float32, np.nan),
                      "e_rev": (np.float32, np.nan), "tau_decay": (np.float32, np.nan),
                      "plastic": (np.bool_, True),
-                     "contacts": (np.int32, 1)}
+                     "contacts": (np.int32, 1),
+                     "coupling": (np.bool_, False)}
 
 
 @dataclass
@@ -24,7 +25,8 @@ class SparseConnectivity:
     """Synapses as struct of arrays. `receptor_class` (E,) uint8 (0 = the classic signed synapse) always exists; the
     morphology arrays `pre_node`, `post_node` (arbor node indices, -1 = soma / none), `path_length` and
     `dendritic_distance` (space units, NaN = unknown), conductance arrays `e_rev` (mV), `tau_decay` (ms) and the
-    plasticity mask `plastic` (bool; None = every synapse plastic, see `plastic_mask`) are None until a stage sets them.
+    plasticity mask `plastic` (bool; None = every synapse plastic, see `plastic_mask`) and the mark `coupling` (bool; pairs
+    made by `gap_junction_couple`) are None until a stage sets them.
     Use `take` and `concat` to filter or join synapses so that every array stays aligned."""
     pre: np.ndarray
     post: np.ndarray
@@ -39,6 +41,7 @@ class SparseConnectivity:
     tau_decay: Optional[np.ndarray] = None
     plastic: Optional[np.ndarray] = None
     contacts: Optional[np.ndarray] = None
+    coupling: Optional[np.ndarray] = None
 
     def __post_init__(self) -> None:
         if self.receptor_class is None or len(self.receptor_class) != len(self.pre):
@@ -636,6 +639,8 @@ class Tissue:
             out._contacts = self.connectivity.contacts[valid_synapses].copy()
         if self.connectivity.plastic is not None:
             out._plastic = self.connectivity.plastic[valid_synapses].copy()
+        if self.connectivity.coupling is not None:
+            out._coupling = self.connectivity.coupling[valid_synapses].copy()
         return out
 
     @classmethod
@@ -712,6 +717,9 @@ class Tissue:
             contacts = getattr(net, "_contacts", None)
             if contacts is not None and len(contacts) == M:
                 extra["contacts"] = np.asarray(contacts, dtype=np.int32).copy()
+            coupling = getattr(net, "_coupling", None)
+            if coupling is not None and len(coupling) == M:
+                extra["coupling"] = np.asarray(coupling, dtype=bool).copy()
             t.connectivity = SparseConnectivity(pre, post, weight, delay, **extra)
             
         return t

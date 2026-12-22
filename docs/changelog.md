@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased (December 2026)
+- Early coupling (C20): stage `gap_junction_couple`, reciprocal excitatory synapses between neighbours in a
+  developmental window. An approximation of gap junctions: spikes pass, subthreshold currents do not.
+- Active dendrites (C29): neuron model `active_dendrite` (NMDA-like synapses with magnesium block, plateau potentials),
+  `CaptureSignal`, and `run_plastic`, in which the cells' own plateaus drive `BTSPRule` and `ConsolidationRule`.
+- `cluster_boutons` (C19): `placement` puts contacts on arbor compartments, `split` makes one synapse per contact.
+- Delays (K4b): `arbor_synapses` and `import_connectome` use `max_delay` (default 255 ticks) instead of a fixed 31.
+  Networks with longer paths keep their delays now; `max_delay=31` gives the old result.
+- Probability rules in large projections (D2): `register("probability", name, pairs=fn)`; built-in rules unchanged.
+- Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
+  metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
+  validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).
+- Demos: an evolved 1-D forager with hidden rules and a 2-D orchard with nested rules (`docs/demos.md`).
+
 ## Unreleased (November 2026)
 - `neurogenesis.analysis.extracellular` (J14): the electric and magnetic signals of synaptic currents. Current dipoles
   of ball-and-stick cells (`cable_dipole`, `cable_currents`) and of reconstructed dendritic trees (`tree_currents`,

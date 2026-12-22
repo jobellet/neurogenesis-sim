@@ -419,6 +419,22 @@ sources key array (populations up to a few thousand). Synaptic mechanisms of the
 seconds-wide, bidirectional) and `ConsolidationRule` (tagging and capture into a slow component) in
 `neurogenesis/spiking/plasticity.py`.
 
+**`gap_junction_couple` (C20, `neurogenesis/stages/coupling.py`).** Early coupling between neighbouring cells, before
+chemical synapses mature. **It is an approximation, not an electrical synapse.** Each coupled pair gets two excitatory
+chemical synapses, one in each direction, with the shortest delay (1 tick). Spikes pass from cell to cell, so early
+synchronous waves can spread. Subthreshold voltage and hyperpolarisation do not pass, and two voltages do not pull each
+other together (that needs a change of the kernels, roadmap K5).
+| Param | Default | Meaning |
+|---|---|---|
+| `radius` | 0 = no-op | largest distance between coupled cells, space units |
+| `probability`, `max_partners` | 1.0, none | chance per candidate pair; most partners per cell, closest first |
+| `cells`, `same_type` | all, `True` | selector {region, cell_type, expressing, threshold}; couple only cells of the same `cell_type` |
+| `weight`, `delay` | 100, 1 | weight (toolbox units, > 0) and delay (ticks, ≥ 1) of both synapses |
+| `open`, `close`, `clock`, `now` | none, none, `birth_time`, the youngest cell's clock | developmental window: a cell is coupled while `open` ≤ `now` − clock < `close` |
+
+Each call removes the couplings of earlier calls and makes those of the present window: call the stage again later in
+the schedule to close the window. Couplings are marked in the per-synapse array `coupling` and are not plastic.
+
 **`arbor_synapses` (N3).** Synapses from geometric proximity (Peters' rule): axonal nodes (`pre_compartments`,
 default axon and neurite) within `contact_distance` of dendritic nodes (`post_compartments`, default dendrite, neurite,
 soma) of another cell, found through the cell list over nodes. Each contact is kept with `p_contact` (1.0), at most

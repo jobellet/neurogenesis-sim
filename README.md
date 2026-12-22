@@ -47,8 +47,7 @@ evolution, modules with a registry and validation assays, geometries and fields,
 stages (`docs/STAGES.md`), supervised fitting (CMA-ES, and surrogate gradients of the kernel), quality-diversity search,
 connectome and arbor morphometry measures, connectome data import, pharmacology profiles, branching arbors
 with SWC I/O, SONATA export / import, the bridge, the browser viewer and the macOS app. In progress: the Windows / Linux
-app (H5). Planned: the remaining stages of the second wave (C20) and further export formats (J4–J5: PyNN,
-NeuroML 2). Delays go up to 255 ticks. Configurable stages are young and their API may still change. Everything open is in `docs/ROADMAP.md` (tasks for parallel development, rules in
+app (H5). Planned: further export formats (J4–J5: PyNN, NeuroML 2). Delays go up to 255 ticks. Configurable stages are young and their API may still change. Everything open is in `docs/ROADMAP.md` (tasks for parallel development, rules in
 `AGENTS.md`); the generated status section of the AI context file (`scripts/build_context.py`) lists it in one place.
 
 ## What exists today

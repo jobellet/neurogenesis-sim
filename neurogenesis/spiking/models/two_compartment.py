@@ -41,9 +41,11 @@ def init_state(net, seed=12345):
     return st
 
 
-def tick(net, st, ext, n_substeps=None):
+def tick(net, st, ext, n_substeps=None, dendrite=None):
     """One 1 ms tick; `n_substeps` (default: the model's `substeps`) sets the integration step to 1 / n_substeps ms
-    (used by `analysis.cells.step_convergence`)."""
+    (used by `analysis.cells.step_convergence`). `dendrite` (None = passive dendrite): voltage-gated dendritic conductances,
+    an object with `begin(st, gl)`, `substep(vd, dt)` -> (conductance, conductance x reversal) and `end(net, arrivals, tau_s)` ->
+    its new state arrays (`models.active_dendrite`)."""
     n_sub, dt = (substeps, DT) if n_substeps is None else (int(n_substeps), 1.0 / int(n_substeps))
     net = {k: jnp.asarray(x) for k, x in net.items()}
     gl = 1.0 / (2.0 ** net["shift_v"].astype(jnp.float32))
@@ -61,6 +63,8 @@ def tick(net, st, ext, n_substeps=None):
         gi = st["g_inh"]
         gerev = st["g_exc_rev"]
         girev = st["g_inh_rev"]
+    if dendrite is not None:
+        dendrite.begin(st, gl)
     for _ in range(n_sub):
         dvs = -gl * (vs - EL) - gc * (vs - vd) + i_ext + ii
         dvd = -gl * (vd - EL) - gc * (vd - vs) + ie
@@ -68,10 +72,17 @@ def tick(net, st, ext, n_substeps=None):
             vs_next = (vs + dt * (dvs + girev)) / (1.0 + dt * gi)
             vd_next = (vd + dt * (dvd + gerev)) / (1.0 + dt * ge)
             vs = jnp.where(in_refr, V_RESET, vs_next)
+            if dendrite is not None:
+                g, gv = dendrite.substep(vd, dt)
+                vd_next = (vd + dt * (dvd + gerev + gv)) / (1.0 + dt * (ge + g))
             vd = vd_next
         else:
             vs = jnp.where(in_refr, V_RESET, vs + dt * dvs)
-            vd = vd + dt * dvd
+            if dendrite is None:
+                vd = vd + dt * dvd
+            else:
+                g, gv = dendrite.substep(vd, dt)
+                vd = (vd + dt * (dvd + gv)) / (1.0 + dt * g)
         crossed = crossed | ((vs >= theta) & ~in_refr)
         vs = jnp.where(crossed, V_RESET, vs)
         ie, ii = ie * decay, ii * decay
@@ -106,4 +117,6 @@ def tick(net, st, ext, n_substeps=None):
         out_st["g_inh"] = gi
         out_st["g_exc_rev"] = gerev
         out_st["g_inh_rev"] = girev
+    if dendrite is not None:
+        out_st.update(dendrite.end(net, arrivals, tau_s))
     return out_st, spiked.astype(jnp.uint8), arrivals
