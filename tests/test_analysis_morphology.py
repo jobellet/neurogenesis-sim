@@ -108,3 +108,65 @@ def test_fit_metrics_on_a_tissue():
     assert METRICS["arbor"](t, {"measure": "n_tips"}) == pytest.approx(2.0)
     ref = np.concatenate([mo.tmd_barcodes(_y_tree())[0]] * 2)
     assert METRICS["barcode_distance"](t, {"bars": ref.tolist()}) == pytest.approx(0.0)
+
+
+# Temporal barcodes ----------------------------------------------------------------------------------------------------
+def _grown(steps=12, seed=3, tissue=None, n=6, **params):
+    from neurogenesis.stages.base import STAGE_REGISTRY
+    from neurogenesis.tissue import Tissue
+    t = tissue
+    if t is None:
+        t = Tissue.empty()
+        t.add_cells(n, positions=np.random.default_rng(0).uniform(0, 20, (n, 3)))
+    p = dict(steps=steps, n_neurites=2, step_length=1.0, angle_noise=0.3, branch_prob=0.12, stop_prob=0.02, **params)
+    return STAGE_REGISTRY["grow_arbors"]().run(t, p, {}, {}, np.random.default_rng(seed))
+
+
+def test_recorded_growth_gives_the_arbor_after_every_step():
+    whole = _grown(record_growth=True).morphology
+    plain = _grown().morphology
+    assert plain.step is None and np.array_equal(whole.xyz, plain.xyz)          # recording changes nothing
+    for k in (1, 5, 11):                                                        # as if growth had stopped there
+        part, short = whole.at_step(k), _grown(steps=k).morphology
+        assert np.array_equal(part.xyz, short.xyz) and np.array_equal(part.parent, short.parent)
+    assert whole.at_step(0).n_nodes == 6 and whole.at_step(99).n_nodes == whole.n_nodes
+    with pytest.raises(ValueError, match="not recorded"):
+        mo.temporal_barcodes(plain)
+
+
+def test_the_record_follows_the_nodes():
+    t = _grown(record_growth=True)
+    last = int(t.morphology.step.max())
+    t = _grown(steps=4, tissue=t, compartment="axon")                           # a second growth counts on
+    m = t.morphology
+    assert m.step.max() == last + 4 and (m.step[m.compartment == 2] > last).all()
+    t.kill(t.cell_id == 0)
+    t.compact()
+    assert len(t.morphology.step) == t.morphology.n_nodes == int(np.sum(m.cell != 0))
+    two = ArborStore.concatenate([t.morphology, _grown().morphology])           # not recorded: present from the start
+    assert two.at_step(0).n_nodes == t.morphology.at_step(0).n_nodes + _grown().morphology.n_nodes
+    with pytest.raises(ValueError, match="one entry per node"):
+        ArborStore(np.zeros((2, 3)), np.ones(2), [-1, 0], [1, 3], [0, 0], step=[0])
+
+
+def test_temporal_barcodes_tell_growth_orders_apart():
+    """A stem that branches early or late into the same final tree: equal last barcodes, different histories."""
+    xyz = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0], [1, 1, 0], [1, 2, 0]], float)
+    parent = [-1, 0, 1, 2, 1, 4]
+    tree = lambda step: ArborStore(xyz, np.ones(6), parent, [1, 3, 3, 3, 3, 3], np.zeros(6), step=step)
+    early, late = tree([0, 1, 2, 3, 2, 3]), tree([0, 1, 2, 3, 4, 5])
+    a = {k: mo.pooled_bars(b) for k, b in mo.temporal_barcodes(early).items()}
+    b = {k: mo.pooled_bars(b) for k, b in mo.temporal_barcodes(late).items()}
+    assert sorted(a) == [1, 2, 3] and [len(b[k]) for k in sorted(b)] == [1, 1, 1, 2, 2]
+    assert np.array_equal(a[3], b[5]) and mo.barcode_distance(a[3], b[5]) == 0
+    assert mo.temporal_barcode_distance(a, a) == 0 and mo.temporal_barcode_distance(a, b) > 0.1
+    assert mo.temporal_barcode_distance({}, b) == 1                             # an empty image against a full one
+
+
+def test_temporal_barcode_metric():
+    from neurogenesis.fitting import METRICS
+    t = _grown(record_growth=True)
+    ref = {k: mo.pooled_bars(b).tolist() for k, b in mo.temporal_barcodes(t.morphology, [4, 8, 12]).items()}
+    f = METRICS["temporal_barcode_distance"]
+    assert f(t, {"bars": ref}) == 0
+    assert f(_grown(record_growth=True, seed=4), {"bars": ref}) > 0

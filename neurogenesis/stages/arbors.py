@@ -56,6 +56,9 @@ class GrowArbors:
     retracts with probability `retraction_prob`. The new nodes get compartment `compartment` ("axon", "dendrite",
     "neurite" or an integer user label). Every value may be a `Param`; per-cell values (e.g. a `Field`) are read at
     the soma. Randomness only from the stage stream; `max_nodes` bounds the number of new nodes (a safety bound).
+    `record_growth` (default False) keeps the step at which each node appeared (`ArborStore.step`; a second call counts on
+    from the last recorded step), for temporal barcodes; the retraction at the end is the last step, and the nodes it
+    removes are not in the record.
     Branching growth models of dendrites: van Pelt & Uylings 2002, Network: Comput Neural Syst. No `steps` (or
     steps <= 0) is the no-op.
 
@@ -167,6 +170,9 @@ class GrowArbors:
         compart = [np.full(len(need), SOMA, np.int64)]
         soma_node[need] = base + np.arange(len(need))
         count = base + len(need)
+        record = bool(resolve(params.get("record_growth", False), genome, fields)) or store.step is not None
+        clock = 0 if store.step is None else int(store.step.max(initial=0))
+        born = [np.zeros(len(need), np.int32)]
 
         tip_cell_local = np.repeat(np.arange(len(cells)), n_neur)
         tip_node = soma_node[cells][tip_cell_local]
@@ -194,7 +200,7 @@ class GrowArbors:
                 tdir[k] = _unit(tdir[k] + gain[cc[k]][:, None] * g)
             return tdir
 
-        for _ in range(steps):
+        for k in range(steps):
             if len(tip_node) == 0 or count - base >= max_nodes:
                 break
             c = tip_cell_local
@@ -230,6 +236,7 @@ class GrowArbors:
             parent.append(tip_node)
             cell_of.append(cells[c])
             compart.append(np.full(len(c), comp, np.int64))
+            born.append(np.full(len(c), clock + k + 1, np.int32))
             count += len(c)
             bp = branch_p[c] if tgt is None else np.where(phase, a_branch[c], branch_p[c])
             br = rng.random(len(c)) < bp
@@ -244,7 +251,9 @@ class GrowArbors:
         merged = ArborStore(np.concatenate([store.xyz] + xyz),
                             np.concatenate([store.radius, np.full(count - base, soma_r, np.float32)]),
                             np.concatenate([store.parent] + parent), np.concatenate([store.compartment] + compart),
-                            np.concatenate([store.cell] + cell_of), dict(store.labels))
+                            np.concatenate([store.cell] + cell_of), dict(store.labels),
+                            np.concatenate([np.zeros(base, np.int32) if store.step is None else store.step] + born)
+                            if record else None)
         if np.any(retract_p > 0):
             nc = merged.children_count()
             idx = np.arange(merged.n_nodes)

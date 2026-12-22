@@ -129,7 +129,7 @@ def _concat_morphology(tissues, offsets):
     for t, off in zip(tissues, offsets):
         if t.morphology is not None:
             m = t.morphology
-            parts.append(ArborStore(m.xyz, m.radius, m.parent, m.compartment, m.cell + int(off), dict(m.labels)))
+            parts.append(ArborStore(m.xyz, m.radius, m.parent, m.compartment, m.cell + int(off), dict(m.labels), m.step))
     return ArborStore.concatenate(parts)
 
 

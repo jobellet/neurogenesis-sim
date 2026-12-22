@@ -252,6 +252,35 @@ def tmd_barcodes(store: ArborStore, feature: str = "radial", cells: Optional[Seq
     return out
 
 
+def temporal_barcodes(store: ArborStore, steps: Optional[Sequence[int]] = None, feature: str = "radial",
+                      cells: Optional[Sequence[int]] = None) -> Dict[int, Dict[int, np.ndarray]]:
+    """Barcodes of growing arbors: {step: {cell: bars}}, the `tmd_barcodes` of the arbors as they were after each growth step
+    (default: every recorded step). They tell apart arbors that end alike but grow in another order. Needs
+    `ArborStore.step` (`grow_arbors` with `record_growth`). Cost: that of one barcode per step."""
+    if store.step is None:
+        raise ValueError("temporal_barcodes: the growth of these arbors was not recorded (grow_arbors with record_growth)")
+    cells = np.unique(store.cell) if cells is None else np.asarray(cells, np.int64).ravel()
+    steps = range(1, int(store.step.max(initial=0)) + 1) if steps is None else steps
+    return {int(k): tmd_barcodes(store.at_step(k), feature, cells) for k in steps}
+
+
+def pooled_bars(barcodes: Dict[int, np.ndarray]) -> np.ndarray:
+    """The bars of all cells in one array (n, 2)."""
+    return np.concatenate([np.zeros((0, 2))] + [np.asarray(b, np.float64).reshape(-1, 2) for b in barcodes.values()])
+
+
+def temporal_barcode_distance(a: Dict[int, np.ndarray], b: Dict[int, np.ndarray], resolution: int = 20) -> float:
+    """Mean over the steps of `b` of the `barcode_distance` between the bars of `a` and `b` ({step: bars}); 0 for the same
+    growth, at most 2. A step that `a` does not have counts as its last earlier step (growth had ended)."""
+    if not b:
+        raise ValueError("temporal_barcode_distance: the reference has no steps")
+    out = []
+    for k, bars in b.items():
+        known = [j for j in a if j <= k]
+        out.append(barcode_distance(a[max(known)] if known else np.zeros((0, 2)), bars, resolution))
+    return float(np.mean(out))
+
+
 def persistence_image(bars, extent: Optional[Sequence[float]] = None, resolution: int = 20,
                       bandwidth: Optional[float] = None) -> np.ndarray:
     """Persistence image of a barcode (Adams et al. 2017): Gaussian kernels at (birth, death) weighted by the bar

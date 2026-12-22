@@ -225,6 +225,20 @@ def _barcode_distance(t: Tissue, o: Dict[str, Any]) -> float:
     return barcode_distance(pooled, ref)
 
 
+@register_metric("temporal_barcode_distance")
+def _temporal_barcode_distance(t: Tissue, o: Dict[str, Any]) -> float:
+    """Mean distance over growth steps between the pooled barcodes of the selected cells' growing arbors and a reference
+    `bars` ({step: [[birth, death], ...]}); `feature` radial (default) or path. The arbors need `record_growth`. Use with
+    value 0."""
+    from .analysis.morphology import pooled_bars, temporal_barcode_distance, temporal_barcodes
+    ref = {int(k): np.asarray(b, float).reshape(-1, 2) for k, b in o["bars"].items()}
+    m = t.morphology
+    if m is None or m.n_nodes == 0:
+        return temporal_barcode_distance({}, ref)
+    bars = temporal_barcodes(m, sorted(ref), o.get("feature", "radial"), select(t, o))
+    return temporal_barcode_distance({k: pooled_bars(b) for k, b in bars.items()}, ref)
+
+
 def target_loss(tissue: Tissue, targets: Sequence[Dict[str, Any]]) -> Tuple[float, List[float]]:
     """(sum_k weight ((metric - value) / scale)^2, list of metric values) of one tissue."""
     loss, values = 0.0, []

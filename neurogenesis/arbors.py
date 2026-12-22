@@ -5,7 +5,8 @@ a root) and a `compartment[i]` label, and belongs to cell `cell[i]` (index into 
 before its children (parent[i] < i), so path lengths and subtree operations are vectorised (pointer jumping,
 O(M log depth)). Compartment labels follow the SWC convention where it is generic: 0 undefined, 1 soma, 2 axon,
 3 dendrite, 5 neurite (a process that is both, as in unipolar cells); any other integer is a user label, named in
-`labels`. Nothing enforces apical / basal dendrites.
+`labels`. Nothing enforces apical / basal dendrites. `step` (optional, None when absent) is the growth step at which a node
+appeared (`grow_arbors` with `record_growth`); `at_step(k)` is the arbor as it was after step k.
 """
 from __future__ import annotations
 
@@ -34,6 +35,7 @@ class ArborStore:
     compartment: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int8))
     cell: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int32))
     labels: Dict[int, str] = field(default_factory=dict)
+    step: Optional[np.ndarray] = None
 
     def __post_init__(self):
         self.xyz = np.asarray(self.xyz, np.float32).reshape(-1, 3)
@@ -44,6 +46,10 @@ class ArborStore:
         M = len(self.xyz)
         if not (len(self.radius) == len(self.parent) == len(self.compartment) == len(self.cell) == M):
             raise ValueError("ArborStore arrays must have one entry per node")
+        if self.step is not None:
+            self.step = np.asarray(self.step, np.int32).reshape(-1)
+            if len(self.step) != M:
+                raise ValueError("ArborStore arrays must have one entry per node")
         if M and np.any(self.parent >= np.arange(M)):
             raise ValueError("ArborStore needs parent[i] < i (use ArborStore.ordered)")
 
@@ -110,7 +116,15 @@ class ArborStore:
         new = np.full(self.n_nodes, -1, np.int64)
         new[keep] = np.arange(int(keep.sum()))
         p = np.where(anc >= 0, new[np.maximum(anc, 0)], -1)[keep]
-        return ArborStore(self.xyz[keep], self.radius[keep], p, self.compartment[keep], self.cell[keep], dict(self.labels))
+        return ArborStore(self.xyz[keep], self.radius[keep], p, self.compartment[keep], self.cell[keep], dict(self.labels),
+                          None if self.step is None else self.step[keep])
+
+    def at_step(self, step: int) -> "ArborStore":
+        """The arbor after growth step `step`: the nodes that had appeared by then (0: only the roots and what had grown
+        before the record). Needs a recorded growth."""
+        if self.step is None:
+            raise ValueError("at_step: the growth of these arbors was not recorded (grow_arbors with record_growth)")
+        return self.take(self.step <= int(step))
 
     def select_cells(self, cells: Sequence[int], renumber: Optional[np.ndarray] = None) -> "ArborStore":
         """Nodes of the given cells; `renumber` (old cell index -> new, -1 = drop) re-indexes cells, e.g. after
@@ -132,7 +146,9 @@ class ArborStore:
             labels.update(s.labels)
         return cls(np.concatenate([s.xyz for s in stores]), np.concatenate([s.radius for s in stores]),
                    np.concatenate([np.where(s.parent >= 0, s.parent + o, -1) for s, o in zip(stores, offsets)]),
-                   np.concatenate([s.compartment for s in stores]), np.concatenate([s.cell for s in stores]), labels)
+                   np.concatenate([s.compartment for s in stores]), np.concatenate([s.cell for s in stores]), labels,
+                   None if all(s.step is None for s in stores) else
+                   np.concatenate([np.zeros(s.n_nodes, np.int32) if s.step is None else s.step for s in stores]))
 
     def downsample(self, step: int) -> "ArborStore":
         """Keeps roots, branch points, terminals and every `step`-th node along unbranched stretches (counted from the

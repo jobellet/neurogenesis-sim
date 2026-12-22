@@ -709,8 +709,9 @@ Grow realistic arbor morphologies and calculate conduction delays based on neuri
 - Scalar morphometrics per cell (MorphoPy feature set; Laturnus et al. 2020), Sholl profiles, topological morphology
   descriptor barcodes (TMD; Kanari et al. 2018) and a persistence-image distance, on `ArborStore`, so `Fit` params and
   evolution can target arbor shape and not only cell and synapse counts.
-- **Status:** done: `neurogenesis.analysis.morphology`, fit metrics `arbor` and `barcode_distance`. Not done: temporal
-  barcodes (one barcode per growth step, TTMD; Kanari et al. 2025, bioRxiv), which need snapshots inside `grow_arbors`.
+- **Status:** done: `neurogenesis.analysis.morphology`, fit metrics `arbor`, `barcode_distance` and
+  `temporal_barcode_distance`. Temporal barcodes (one barcode per growth step, TTMD; Kanari et al. 2025, bioRxiv) need
+  `grow_arbors` with `record_growth`, which keeps the growth step of every node (`ArborStore.step`, `at_step`).
 
 **N7. Learned morphology generators (plugin).**
 - Generative models of arbors trained on reconstructions (e.g. MorphVAE, MorphGrower, implicit occupancy fields such
