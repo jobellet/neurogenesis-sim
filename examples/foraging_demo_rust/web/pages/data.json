@@ -1,0 +1,45 @@
+{
+ "ring": {
+  "worlds": {
+   "all": "worlds/ring_all.json",
+   "value_map": "worlds/ring_value_map.json",
+   "novel_jackpot": "worlds/ring_novel_jackpot.json",
+   "context_gate": "worlds/ring_context_gate.json",
+   "signpost": "worlds/ring_signpost.json",
+   "repeat": "worlds/ring_repeat.json",
+   "successor": "worlds/ring_successor.json",
+   "after_repeat": "worlds/ring_after_repeat.json",
+   "count": "worlds/ring_count.json"
+  },
+  "genome": "genomes/ring_forager.json",
+  "results": {
+   "_source": "24 new lives of 400 s in worlds/ring_all.json, seeds from 7200001",
+   "lives": 24,
+   "on": 2824,
+   "on_ci": 803,
+   "off": -1020,
+   "frz": 1380,
+   "ref": 1041,
+   "oracle": 10680,
+   "open": -476
+  }
+ },
+ "orchard": {
+  "world": "worlds/orchard_nested.json",
+  "genome": "genomes/orchard_start.json",
+  "payoff": "results/orchard_payoff.json",
+  "brain": {
+   "_source": "16 lives of 400 s in worlds/orchard_nested.json, seeds from 42000",
+   "lives": 16,
+   "seconds": 400,
+   "on": [
+    -2745,
+    884
+   ],
+   "off": [
+    -9509,
+    840
+   ]
+  }
+ }
+}

@@ -1,0 +1,272 @@
+{
+  "cfg": {
+    "biteDelay": 0.16,
+    "catchWindow": 0.1,
+    "darkMul": 2.0,
+    "fogMul": 3.0,
+    "fogPeriod": 60.0,
+    "food": 60.0,
+    "groveR": 2.1,
+    "jackpot": 300.0,
+    "maxLevel": 0,
+    "mouthCost": 1.5,
+    "muteHarm": 80.0,
+    "nDark": 2,
+    "nFog": 2,
+    "nx": 15,
+    "ny": 14,
+    "poisonHarm": 180.0,
+    "regrow": 90.0,
+    "signDwell": 0.5,
+    "smellLambda": 30.0,
+    "smellLead": 24.0,
+    "spacing": 90.0,
+    "tasteCost": 30.0,
+    "tasteFrac": 0.2,
+    "tasteTime": 0.6,
+    "trailBase": 80.0,
+    "trailGain": 20.0,
+    "trailWindow": 12.0,
+    "trapHarm": 120.0,
+    "treeR": 16.0
+  },
+  "lives": 96,
+  "rows": [
+    {
+      "animal": "shut",
+      "best_run": 0.0,
+      "ci95": 0.0,
+      "energy": 0.0,
+      "max_run": 0,
+      "quarters": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "animal": "open",
+      "best_run": 0.2,
+      "ci95": 670.0,
+      "energy": -17177.0,
+      "max_run": 1,
+      "quarters": [
+        -4400.0,
+        -4364.0,
+        -4114.0,
+        -4300.0
+      ]
+    },
+    {
+      "animal": "eat",
+      "best_run": 0.0,
+      "ci95": 672.0,
+      "energy": -16351.0,
+      "max_run": 0,
+      "quarters": [
+        -4206.0,
+        -4154.0,
+        -3910.0,
+        -4081.0
+      ]
+    },
+    {
+      "animal": "taste",
+      "best_run": 0.0,
+      "ci95": 438.0,
+      "energy": -3571.0,
+      "max_run": 0,
+      "quarters": [
+        -173.0,
+        -710.0,
+        -1162.0,
+        -1526.0
+      ]
+    },
+    {
+      "animal": "eatlight",
+      "best_run": 0.0,
+      "ci95": 626.0,
+      "energy": -6166.0,
+      "max_run": 0,
+      "quarters": [
+        -1635.0,
+        -1479.0,
+        -1584.0,
+        -1469.0
+      ]
+    },
+    {
+      "animal": "eatdark",
+      "best_run": 0.0,
+      "ci95": 342.0,
+      "energy": -3508.0,
+      "max_run": 0,
+      "quarters": [
+        -1006.0,
+        -856.0,
+        -848.0,
+        -799.0
+      ]
+    },
+    {
+      "animal": "eatfog",
+      "best_run": 0.0,
+      "ci95": 449.0,
+      "energy": -4743.0,
+      "max_run": 0,
+      "quarters": [
+        -1269.0,
+        -1112.0,
+        -1194.0,
+        -1169.0
+      ]
+    },
+    {
+      "animal": "know1",
+      "best_run": 0.0,
+      "ci95": 341.0,
+      "energy": 9508.0,
+      "max_run": 0,
+      "quarters": [
+        2980.0,
+        2367.0,
+        2221.0,
+        1940.0
+      ]
+    },
+    {
+      "animal": "know2",
+      "best_run": 0.0,
+      "ci95": 371.0,
+      "energy": 11016.0,
+      "max_run": 0,
+      "quarters": [
+        3631.0,
+        2807.0,
+        2417.0,
+        2161.0
+      ]
+    },
+    {
+      "animal": "know3",
+      "best_run": 0.0,
+      "ci95": 368.0,
+      "energy": 13697.0,
+      "max_run": 0,
+      "quarters": [
+        4283.0,
+        3576.0,
+        3026.0,
+        2813.0
+      ]
+    },
+    {
+      "animal": "know4",
+      "best_run": 0.8,
+      "ci95": 456.0,
+      "energy": 16125.0,
+      "max_run": 1,
+      "quarters": [
+        4775.0,
+        4199.0,
+        3703.0,
+        3448.0
+      ]
+    },
+    {
+      "animal": "know5",
+      "best_run": 3.3,
+      "ci95": 1091.0,
+      "energy": 22395.0,
+      "max_run": 5,
+      "quarters": [
+        6141.0,
+        5731.0,
+        5368.0,
+        5154.0
+      ]
+    },
+    {
+      "animal": "know6",
+      "best_run": 8.0,
+      "ci95": 2689.0,
+      "energy": 34809.0,
+      "max_run": 17,
+      "quarters": [
+        9041.0,
+        8777.0,
+        8549.0,
+        8442.0
+      ]
+    },
+    {
+      "animal": "know7",
+      "best_run": 22.5,
+      "ci95": 7911.0,
+      "energy": 73633.0,
+      "max_run": 65,
+      "quarters": [
+        17275.0,
+        19023.0,
+        18859.0,
+        18477.0
+      ]
+    },
+    {
+      "animal": "know8",
+      "best_run": 64.0,
+      "ci95": 22777.0,
+      "energy": 180495.0,
+      "max_run": 193,
+      "quarters": [
+        34545.0,
+        51647.0,
+        48621.0,
+        45683.0
+      ]
+    },
+    {
+      "animal": "know9",
+      "best_run": 160.2,
+      "ci95": 55646.0,
+      "energy": 438372.0,
+      "max_run": 291,
+      "quarters": [
+        41667.0,
+        109128.0,
+        142307.0,
+        145269.0
+      ]
+    },
+    {
+      "animal": "rote",
+      "best_run": 7.8,
+      "ci95": 2184.0,
+      "energy": 16146.0,
+      "max_run": 25,
+      "quarters": [
+        1104.0,
+        3910.0,
+        5172.0,
+        5960.0
+      ]
+    },
+    {
+      "animal": "model",
+      "best_run": 39.9,
+      "ci95": 12528.0,
+      "energy": 64024.0,
+      "max_run": 130,
+      "quarters": [
+        1750.0,
+        10002.0,
+        20119.0,
+        32153.0
+      ]
+    }
+  ],
+  "seconds": 600.0,
+  "seed0": 41000
+}

@@ -1,0 +1,21 @@
+[
+ {
+  "name": "1-D ring, evolved brain",
+  "world": "../worlds/ring_all.json",
+  "genomes": "../genomes/ring_forager.json",
+  "seed": 5
+ },
+ {
+  "name": "1-D ring, learning off",
+  "world": "../worlds/ring_all.json",
+  "genomes": "../genomes/ring_forager.json",
+  "seed": 6,
+  "learning": false
+ },
+ {
+  "name": "2-D orchard, same brain with steering genes",
+  "world": "../worlds/orchard_nested.json",
+  "genomes": "../genomes/orchard_start.json",
+  "seed": 7
+ }
+]

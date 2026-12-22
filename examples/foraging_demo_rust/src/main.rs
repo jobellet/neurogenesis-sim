@@ -1,9 +1,14 @@
+mod clock;
+mod dendrite;
 mod dev;
 mod expr;
 mod ga;
 mod genome;
 mod jsmath;
 mod lif;
+mod morpho;
+mod ow;
+mod ow2;
 mod params;
 mod probe;
 mod rng;
@@ -72,6 +77,10 @@ threads: Option<usize>,
 /// Print status to stderr every N real seconds
 #[arg(long, default_value_t = 5.0)]
 report_every: f64,
+/// Write every meal from a tree to this JSONL file (one line per meal: t, agent, lineage, species, toxic, toxic species
+/// of the rotating rule). Logging only: nothing that is computed changes
+#[arg(long)]
+meal_log: Option<PathBuf>,
 /// Do not copy viewer.html into the output directory
 #[arg(long)]
 no_viewer: bool,
@@ -84,6 +93,10 @@ founders: Option<PathBuf>,
 /// Development seeds 1..=N
 #[arg(long, default_value_t = 5)]
 seeds: u32,
+/// batch rq4: also write each brain's cells (region, role, io, sign, labels) and synapses (pre, post, weight, plastic)
+/// as JSON lines to this file (analysis only)
+#[arg(long)]
+dump: Option<PathBuf>,
 },
 /// Viability of offspring: N mutated copies of each founder genome, and N crosses of each pair of genomes of the same diet
 Offtest {
@@ -148,6 +161,9 @@ seed0: u32,
 /// Learning off (learnScale 0): the reference a learner must beat
 #[arg(long)]
 learning_off: bool,
+/// Freeze DA/slow/Hebbian plasticity from this simulated time (s) onward (0 = off); keeps weights reached by then
+#[arg(long, default_value_t = 0.0)]
+learn_freeze_at: f64,
 /// Number of rayon worker threads (default: all CPU cores)
 #[arg(long)]
 threads: Option<usize>,
@@ -165,9 +181,19 @@ ablate: String,
 /// long-run rate, after the patches that start full have been depleted). 0 = off
 #[arg(long, default_value_t = 0.0)]
 count_from: f64,
+/// Bin width of --record (s; default 0.25; batch rq4 timing: one brain step, 1/30 s)
+#[arg(long, default_value_t = 0.25)]
+record_every: f64,
+/// Start of --record (s; default: count_from)
+#[arg(long)]
+record_from: Option<f64>,
 /// Write binned (0.25 s) hidden-neuron spike counts + patch/visit state from `count_from` on to this JSONL file
 #[arg(long)]
 record: Option<PathBuf>,
+/// batch rq4: write, per life, every plastic synapse's weight at birth and at the end of the life (pre, post, w_start,
+/// w_end) as JSON lines to this file (analysis only)
+#[arg(long)]
+weights_end: Option<PathBuf>,
 /// Apply external perturbation current from JSON {"weights": [...], "scale": f64, "target_next_pmax": f64|null}
 #[arg(long)]
 push: Option<PathBuf>,
@@ -188,8 +214,109 @@ final_only: bool,
 #[arg(long)]
 threads: Option<usize>,
 },
+/// What each depth of the nested rules of the 2-D orchard (ow2) pays: scripted animals, whole lives, no brain
+Ow2Payoff {
+/// World file (JSON; its "ow2" part changes the defaults)
+#[arg(long)]
+params: Option<PathBuf>,
+#[arg(long, default_value_t = 96)]
+lives: u32,
+#[arg(long, default_value_t = 600.0)]
+seconds: f64,
+#[arg(long, default_value_t = 41000)]
+seed0: u32,
+/// Also write the table to this JSON file
+#[arg(long)]
+out: Option<PathBuf>,
+},
 /// Print the default parameters and tree species as JSON
 Paramsdump,
+/// Batch da1, step A.5: distances between dopamine cells and the postsynaptic cells of plastic synapses (JSON lines)
+Daprobe {
+#[arg(long)]
+founders: PathBuf,
+/// a microworld preset (the genomes are prepared for it, as in the GA)
+#[arg(long)]
+params: PathBuf,
+#[arg(long, default_value_t = 1_000_001)]
+seed0: u32,
+#[arg(long, default_value_t = 3)]
+seeds: u32,
+},
+/// Batch da1: every life of every genome in every world, learning on and off on the same seeds (the GA's final test, for
+/// any genomes); writes rows like final_lives.json
+Evalgenomes {
+#[arg(long)]
+founders: PathBuf,
+/// microworld presets
+#[arg(long, num_args = 1..)]
+worlds: Vec<String>,
+#[arg(long, default_value_t = 48)]
+episodes: usize,
+#[arg(long, default_value_t = 1_000_001)]
+seed0: u32,
+#[arg(long, default_value_t = 600.0)]
+seconds: f64,
+/// settings applied to every world (JSON object, e.g. '{"rewardSource":"cells"}')
+#[arg(long, default_value = "{}")]
+set: String,
+/// give every genome this da_space gene
+#[arg(long)]
+da_space: Option<f64>,
+/// set body genes of every genome (JSON object, e.g. '{"da_rec_out":1.0,"da_rec_hid":1.0}'; null removes a gene)
+#[arg(long, default_value = "{}")]
+genes: String,
+/// analysis only (batch da2): evaluate K placement shuffles (seeds 1..K) of the dopamine release sites, learning on
+#[arg(long, default_value_t = 0)]
+shuffle_da: u32,
+/// with --shuffle-da: rescale the spread after each shuffle so that reach matches the true sites
+#[arg(long)]
+shuffle_match: bool,
+/// learning on only
+#[arg(long)]
+no_off: bool,
+#[arg(long)]
+out: PathBuf,
+#[arg(long)]
+threads: Option<usize>,
+},
+/// Batch cl2: every 0.5 s of a life (1D worlds), the rates of the run (region 2) and stop (region 3) cells, the mean slow
+/// NMDA-like current of the run cells, the `good` and `bad` signals, the state and its p (patch task); analysis only
+Trace1d {
+#[arg(long)]
+founders: PathBuf,
+#[arg(long)]
+params: PathBuf,
+#[arg(long, default_value_t = 4)]
+episodes: usize,
+#[arg(long, default_value_t = 1_000_001)]
+seed0: u32,
+#[arg(long, default_value_t = 600.0)]
+seconds: f64,
+#[arg(long, default_value_t = 0.5)]
+every: f64,
+#[arg(long)]
+learning_off: bool,
+},
+/// Batch da1, step B.1: the dopamine cells' rate around good and toxic meals (one JSON line per genome and life)
+Daresponse {
+#[arg(long)]
+founders: PathBuf,
+#[arg(long)]
+params: PathBuf,
+#[arg(long, default_value_t = 3)]
+episodes: usize,
+#[arg(long, default_value_t = 1_000_001)]
+seed0: u32,
+#[arg(long, default_value_t = 600.0)]
+seconds: f64,
+#[arg(long, default_value = "{}")]
+set: String,
+#[arg(long)]
+da_space: Option<f64>,
+#[arg(long)]
+threads: Option<usize>,
+},
 /// Serve the HTML timeline viewer for a run directory over local HTTP
 View {
 /// Output directory containing manifest.json and snapshots
@@ -226,7 +353,7 @@ let cli = Cli::parse();
 match cli.cmd {
 Command::Run {
 seed, duration, ticks, out, snapshots, min_snapshot_interval,
-resume, founders, from_html, designed, params, threads, report_every, no_viewer,
+resume, founders, from_html, designed, params, threads, report_every, no_viewer, meal_log,
 } => {
 if let Some(n) = threads {
 let _ = rayon::ThreadPoolBuilder::new().num_threads(n).build_global();
@@ -289,6 +416,10 @@ let w = World::new(seed, p, species.clone(), ff);
 eprintln!("Started new world (seed {}) at t = 0.0s ({} agents, {} trees)", seed, w.agents.len(), w.trees.len());
 (w, None)
 };
+let mut meal_out = meal_log.as_ref().map(|pth| {
+world.meal_log_on = true;
+std::io::BufWriter::new(fs::OpenOptions::new().create(true).append(true).open(pth).expect("cannot open --meal-log"))
+});
 let max_ticks = ticks.or_else(|| duration.map(|d| (d / DT).round().max(0.0) as u64));
 let planned_end_t = max_ticks.map(|tk| world.t + (tk as f64) * DT);
 let mut sm = match SnapshotManager::new(
@@ -330,6 +461,10 @@ if let Some(lim) = max_ticks {
 if ticks_done >= lim { break; }
 }
 world.tick();
+if let Some(w) = meal_out.as_mut() {
+use std::io::Write;
+for m in world.meal_log.drain(..) { let _ = writeln!(w, "{}", serde_json::to_string(&m).unwrap()); }
+}
 ticks_done += 1;
 ticks_since_report += 1;
 if let Err(e) = sm.maybe_save(&world) {
@@ -368,7 +503,8 @@ eprintln!(
 ticks_done, total_wall, (ticks_done as f64) * DT / total_wall, (ticks_done as f64) / total_wall, out
 );
 }
-Command::Devtest { founders, seeds } => {
+Command::Devtest { founders, seeds, dump } => {
+let mut dump_txt = String::new();
 let ff = match load_founders(founders.as_deref(), None) { Ok(f) => f, Err(e) => { eprintln!("{}", e); std::process::exit(1); } };
 let mut p = Params::default();
 if let Some(w) = &ff.world { p.apply_overrides(w); }
@@ -382,9 +518,16 @@ let bs = t.brain_stats();
 let (mut nsyn, mut sumw, mut chk) = (0usize, 0i64, 0u64);
 for k in 0..t.syn.pre.len() { if t.syn.w[k] != 0 { nsyn += 1; sumw += (t.syn.w[k] as i64).abs(); chk = chk.wrapping_add(((t.syn.pre[k] as u64) * 1009 + (t.syn.post[k] as u64) * 31 + (t.syn.w[k] as i64 + 4096) as u64) % 1000003); } }
 println!("{{\"lineage\":{:?},\"g\":{},\"seed\":{},\"n\":{},\"syn\":{},\"sumw\":{},\"chk\":{},\"plastic\":{},\"da\":{},\"integ\":{},\"indir\":{:.4},\"recur\":{}}}", l.name, gi, seed, t.n, nsyn, sumw, chk, net.plastic.len(), net.da.len(), bs.integ, bs.indir, bs.recur);
+if dump.is_some() {
+let cells: Vec<serde_json::Value> = (0..t.n).map(|i| serde_json::json!({"region": t.region[i], "role": t.role[i], "io": t.io[i], "sign": t.sign[i],
+"thr": t.thr[i], "expr": t.expr.get(i).map(|e| e.iter().map(|x| (x * 1000.0).round() / 1000.0).collect::<Vec<f64>>()).unwrap_or_default()})).collect();
+let syns: Vec<serde_json::Value> = (0..t.syn.pre.len()).filter(|&k| t.syn.w[k] != 0).map(|k| serde_json::json!([t.syn.pre[k], t.syn.post[k], t.syn.w[k], t.syn.plastic[k]])).collect();
+dump_txt += &serde_json::json!({"lineage": l.name, "g": gi, "seed": seed, "cells": cells, "syn": syns}).to_string(); dump_txt.push('\n');
 }
 }
 }
+}
+if let Some(df) = dump { fs::write(df, dump_txt).expect("cannot write --dump"); }
 }
 Command::Offtest { founders, n } => {
 let ff = match load_founders(founders.as_deref(), None) { Ok(f) => f, Err(e) => { eprintln!("{}", e); std::process::exit(1); } };
@@ -431,8 +574,180 @@ Command::Ga { spec, out, final_only, threads } => {
 if let Some(n) = threads { let _ = rayon::ThreadPoolBuilder::new().num_threads(n).build_global(); }
 ga::run(&spec, &out, final_only);
 }
+Command::Daprobe { founders, params, seed0, seeds } => {
+let w = ga::load_world(&params.to_string_lossy());
+let ff: FoundersFile = serde_json::from_str(&fs::read_to_string(&founders).expect("read founders")).expect("parse founders");
+for (gi, g) in ga::foragers(&ff).into_iter().enumerate() {
+let g = ga::prepare(g, &w.p);
+for s in 0..seeds {
+let one = FoundersFile { world: None, lineages: vec![genome::FounderLineage { name: "g".into(), count: 1, genome: Some(g.clone()), genomes: None }] };
+let wd = World::new(seed0 + s, w.p.clone(), w.species.clone(), one);
+if let Some(a) = wd.agents.iter().find(|a| !a.is_pred()) {
+let d = lif::da_post_distances(&a.tis, &a.net);
+println!("{}", serde_json::json!({"genome": gi, "seed": seed0 + s, "n_da": a.net.da.len(), "n_post": d.len(),
+"world_da_space": w.p.da_space, "reach_now": lif::da_reach(&a.net).map(|x| x.0), "dist": d}));
+}
+}
+}
+}
+Command::Evalgenomes { founders, worlds, episodes, seed0, seconds, set, da_space, genes, shuffle_da, shuffle_match, no_off, out, threads } => {
+if let Some(n) = threads { let _ = rayon::ThreadPoolBuilder::new().num_threads(n).build_global(); }
+let ov: serde_json::Value = serde_json::from_str(&set).expect("--set must be a JSON object");
+let mut ws: Vec<ga::MicroWorld> = worlds.iter().map(|s| ga::load_world(s)).collect();
+for w in ws.iter_mut() {
+let before = serde_json::to_value(&w.p).unwrap();
+w.p.apply_overrides(&ov);
+// apply_overrides ignores a setting it cannot parse: check that every requested setting took effect
+let after = serde_json::to_value(&w.p).unwrap();
+let _ = &before; for (k, v) in ov.as_object().unwrap() { let a = after.get(k); let same = a == Some(v) || matches!((a.and_then(|x| x.as_f64()), v.as_f64()), (Some(x), Some(y)) if x == y); assert!(same, "setting {} not applied (now {:?})", k, a); }
+}
+let ff: FoundersFile = serde_json::from_str(&fs::read_to_string(&founders).expect("read founders")).expect("parse founders");
+let gv: serde_json::Value = serde_json::from_str(&genes).expect("--genes must be a JSON object");
+let gs: Vec<genome::Genome> = ga::foragers(&ff).into_iter().map(|mut g| {
+if let Some(x) = da_space { g.body.da_space = Some(x); }
+let mut b = serde_json::to_value(&g.body).unwrap();
+for (k, v) in gv.as_object().unwrap() { if v.is_null() { b.as_object_mut().unwrap().remove(k); } else { b[k.as_str()] = v.clone(); } }
+g.body = serde_json::from_value(b).expect("--genes: not a valid body");
+for (k, v) in gv.as_object().unwrap() { let now = serde_json::to_value(&g.body).unwrap(); assert!(v.is_null() || now.get(k).and_then(|x| x.as_f64()) == v.as_f64(), "gene {} not set", k); }
+ga::prepare(g, &ws[0].p) }).collect();
+let t0 = Instant::now();
+let mut rows = vec![];
+if shuffle_da > 0 {
+for k in 1..=shuffle_da {
+let mut wk = ws.clone();
+for w in wk.iter_mut() { w.p.shuffle_da_seed = k; w.p.shuffle_da_match = shuffle_match; }
+let on = ga::evaluate_lives(&gs, &wk, episodes, seed0, seconds, false);
+for i in 0..gs.len() { for (wi, w) in wk.iter().enumerate() {
+rows.push(serde_json::json!({"genome": i, "world": w.name, "seed0": seed0, "shuffle": k, "match_reach": shuffle_match, "on": on[i][wi]}));
+} }
+}
+} else {
+let on = ga::evaluate_lives(&gs, &ws, episodes, seed0, seconds, false);
+let off = if no_off { None } else { Some(ga::evaluate_lives(&gs, &ws, episodes, seed0, seconds, true)) };
+for i in 0..gs.len() { for (wi, w) in ws.iter().enumerate() {
+let mut r = serde_json::json!({"genome": i, "world": w.name, "seed0": seed0, "body": gs[i].body, "on": on[i][wi]});
+if let Some(ref o) = off { r["off"] = serde_json::json!(o[i][wi]); }
+rows.push(r);
+} }
+}
+fs::write(&out, serde_json::to_string(&serde_json::json!({"set": ov, "da_space": da_space, "genes": gv, "shuffle_da": shuffle_da, "shuffle_match": shuffle_match, "episodes": episodes, "seconds": seconds, "seconds_wall": t0.elapsed().as_secs_f64(), "rows": rows})).unwrap()).expect("write --out");
+}
+Command::Trace1d { founders, params, episodes, seed0, seconds, every, learning_off } => {
+let mut w = ga::load_world(&params.to_string_lossy());
+if learning_off { w.p.learn_scale = 0.0; }
+let ff: FoundersFile = serde_json::from_str(&fs::read_to_string(&founders).expect("read founders")).expect("parse founders");
+let g = ga::prepare(ga::foragers(&ff).remove(0), &w.p);
+for e in 0..episodes {
+let one = FoundersFile { world: None, lineages: vec![genome::FounderLineage { name: "g".into(), count: 1, genome: Some(g.clone()), genomes: None }] };
+let seed = seed0.wrapping_add(e as u32);
+let mut wd = World::new(seed, w.p.clone(), w.species.clone(), one);
+for a in wd.agents.iter_mut() { a.immortal = true; }
+let (r1, r2, r3, hs) = { let a = &wd.agents[0]; let t = &a.tis;
+  let r1: Vec<usize> = (0..t.n).filter(|&i| t.role[i] == 0 && t.region[i] == 1).collect();
+  let r2: Vec<usize> = (0..t.n).filter(|&i| t.role[i] == 0 && t.region[i] == 2).collect();
+  let r3: Vec<usize> = (0..t.n).filter(|&i| t.role[i] == 0 && t.region[i] == 3).collect();
+  (r1, r2, r3, a.net.hid_syn.len()) };
+println!("{}", serde_json::json!({"life": e, "seed": seed, "learning": !learning_off, "miss_cells": r1.len(), "run_cells": r2.len(), "stop_cells": r3.len(), "hidden_hidden_synapses": hs, "n_cells": wd.agents[0].net.n}));
+let n = (seconds / DT).round() as usize; let k = ((every / DT).round() as usize).max(1);
+let (mut s1, mut s2, mut s3) = (0f64, 0f64, 0f64);
+for step in 0..n {
+wd.tick();
+let a = &wd.agents[0];
+s1 += r1.iter().map(|&i| a.st.cnt[i] as f64).sum::<f64>(); s2 += r2.iter().map(|&i| a.st.cnt[i] as f64).sum::<f64>(); s3 += r3.iter().map(|&i| a.st.cnt[i] as f64).sum::<f64>();
+if (step + 1) % k == 0 {
+let st = wd.agent_track_state(a.id).map(|s| s as i64).unwrap_or(-1);
+let p = if st >= 0 { wd.patch_p.get(st as usize).cloned() } else { None };
+let isl1 = if r1.is_empty() || a.st.islow.is_empty() { 0.0 } else { r1.iter().map(|&i| a.st.islow[i] as f64).sum::<f64>() / r1.len() as f64 };
+let isl = if r2.is_empty() || a.st.islow.is_empty() { 0.0 } else { r2.iter().map(|&i| a.st.islow[i] as f64).sum::<f64>() / r2.len() as f64 };
+println!("{}", serde_json::json!({"t": (wd.t * 100.0).round() / 100.0, "run_rate": s2 / (k as f64 * r2.len().max(1) as f64), "stop_rate": s3 / (k as f64 * r3.len().max(1) as f64),
+  "run_islow": isl, "miss_rate": s1 / (k as f64 * r1.len().max(1) as f64), "miss_islow": isl1, "bad": a.bad, "good": a.good, "state": st, "p": p, "x": (a.x * 10.0).round() / 10.0, "fwd": a.last_fwd, "eaten": a.eaten, "tries": a.tries}));
+s1 = 0.0; s2 = 0.0; s3 = 0.0;
+}
+}
+}
+}
+Command::Daresponse { founders, params, episodes, seed0, seconds, set, da_space, threads } => {
+if let Some(n) = threads { let _ = rayon::ThreadPoolBuilder::new().num_threads(n).build_global(); }
+use rayon::prelude::*;
+let mut w = ga::load_world(&params.to_string_lossy());
+let ov: serde_json::Value = serde_json::from_str(&set).expect("--set must be a JSON object");
+w.p.apply_overrides(&ov);
+let after = serde_json::to_value(&w.p).unwrap();
+for (k, v) in ov.as_object().unwrap() { let a = after.get(k); let same = a == Some(v) || matches!((a.and_then(|x| x.as_f64()), v.as_f64()), (Some(x), Some(y)) if x == y); assert!(same, "setting {} not applied (now {:?})", k, a); }
+let ff: FoundersFile = serde_json::from_str(&fs::read_to_string(&founders).expect("read founders")).expect("parse founders");
+let gs: Vec<genome::Genome> = ga::foragers(&ff).into_iter().map(|mut g| { if let Some(x) = da_space { g.body.da_space = Some(x); } ga::prepare(g, &w.p) }).collect();
+let jobs: Vec<(usize, usize)> = (0..gs.len()).flat_map(|g| (0..episodes).map(move |e| (g, e))).collect();
+let res: Vec<serde_json::Value> = jobs.par_iter().map(|&(gi, e)| {
+let one = FoundersFile { world: None, lineages: vec![genome::FounderLineage { name: "g".into(), count: 1, genome: Some(gs[gi].clone()), genomes: None }] };
+let mut wd = World::new(seed0.wrapping_add(e as u32), w.p.clone(), w.species.clone(), one);
+for a in wd.agents.iter_mut() { a.immortal = true; }
+let n = (seconds / DT).round() as usize;
+let mut rate = Vec::with_capacity(n);
+let mut meals: Vec<(usize, bool)> = vec![];
+let (mut g0, mut t0) = (0u32, 0u32);
+let mut n_da = 0usize;
+for k in 0..n {
+wd.tick();
+if let Some(a) = wd.agents.iter().find(|a| !a.is_pred()) {
+n_da = a.net.da.len();
+rate.push(a.rt.da_rate);
+if a.eaten > g0 { meals.push((k, true)); }
+if a.poisoned > t0 { meals.push((k, false)); }
+g0 = a.eaten; t0 = a.poisoned;
+}
+}
+let tk = |s: f64| (s / DT).round() as usize;
+let mean = |a: usize, b: usize| -> Option<f64> { if b <= a || b > rate.len() { return None; } let v = &rate[a..b]; if v.iter().any(|&x| x < 0.0) { None } else { Some(v.iter().sum::<f64>() / v.len() as f64) } };
+let (mut pg, mut pt) = (vec![], vec![]);
+let (mut post_g, mut post_t, mut pre_all) = (vec![], vec![], vec![]);
+// the rate of tick k was computed before the meal of tick k (brains step before feeding): the response starts at k + 1.
+// A meal with another meal in the 2 s before it is skipped, so that no earlier response sits in its baseline.
+for (mi, &(k, good)) in meals.iter().enumerate() {
+if k < tk(2.0) { continue; }
+if mi > 0 && meals[mi - 1].0 + tk(2.0) > k { continue; }
+let pre = mean(k - tk(2.0), k - tk(0.5));
+let post = mean(k + 1, k + 1 + tk(1.0));
+if let (Some(a), Some(b)) = (pre, post) {
+pre_all.push(a);
+if good { post_g.push(b); } else { post_t.push(b); }
+if a > 0.0 { if good { pg.push(b / a - 1.0); } else { pt.push(b / a - 1.0); } }
+}
+}
+let avg = |v: &Vec<f64>| if v.is_empty() { serde_json::Value::Null } else { serde_json::json!(v.iter().sum::<f64>() / v.len() as f64) };
+serde_json::json!({"genome": gi, "episode": e, "seed": seed0.wrapping_add(e as u32), "n_da": n_da, "da_space": gs[gi].body.da_space,
+"n_good": post_g.len(), "n_toxic": post_t.len(), "phasic_good": avg(&pg), "phasic_toxic": avg(&pt),
+"n_phasic_good": pg.len(), "n_phasic_toxic": pt.len(),
+"rate_pre": avg(&pre_all), "rate_post_good": avg(&post_g), "rate_post_toxic": avg(&post_t),
+"n_meals": meals.len(), "rate_mean": if rate.is_empty() || n_da == 0 { serde_json::Value::Null } else { serde_json::json!(rate.iter().sum::<f64>() / rate.len() as f64) }})
+}).collect();
+for r in res { println!("{}", r); }
+}
+Command::Ow2Payoff { params, lives, seconds, seed0, out } => {
+    use rayon::prelude::*;
+    let mut p = Params::default();
+    if let Some(f) = params { p.apply_overrides(&serde_json::from_str(&fs::read_to_string(f).expect("cannot read --params")).expect("invalid JSON in --params")); }
+    let names = ["shut", "open", "eat", "taste", "eatlight", "eatdark", "eatfog", "know1", "know2", "know3", "know4", "know5", "know6", "know7", "know8", "know9", "rote", "model"];
+    let mut rows = Vec::new();
+    println!("{:9} {:>9} {:>7}  {:>40}  {:>8} {:>5}", "animal", "energy", "+-95%", "energy by quarter of the life", "best run", "max");
+    for name in names {
+        let k = ow2::BotKind::parse(name).unwrap();
+        let rs: Vec<(ow2::Metrics, Vec<f64>)> = (0..lives).into_par_iter().map(|s| ow2::run_bot(k, seed0 + s, &p.ow2, seconds, 4)).collect();
+        let n = rs.len() as f64;
+        let mean = rs.iter().map(|r| r.0.energy).sum::<f64>() / n;
+        let ci = 1.96 * (rs.iter().map(|r| (r.0.energy - mean).powi(2)).sum::<f64>() / (n - 1.0).max(1.0) / n).sqrt();
+        let q: Vec<f64> = (0..4).map(|i| (rs.iter().map(|r| r.1[i]).sum::<f64>() / n).round()).collect();
+        let run = rs.iter().map(|r| r.0.best_run as f64).sum::<f64>() / n;
+        let max = rs.iter().map(|r| r.0.best_run).max().unwrap_or(0);
+        println!("{:9} {:9.0} {:7.0}  {:>40}  {:8.1} {:5}", name, mean, ci, q.iter().map(|x| format!("{x:.0}")).collect::<Vec<_>>().join(" "), run, max);
+        rows.push(serde_json::json!({"animal": name, "energy": mean.round(), "ci95": ci.round(), "quarters": q, "best_run": (run * 10.0).round() / 10.0, "max_run": max}));
+    }
+    if let Some(f) = out {
+        let v = serde_json::json!({"lives": lives, "seconds": seconds, "seed0": seed0, "cfg": p.ow2, "rows": rows});
+        fs::write(f, serde_json::to_string_pretty(&v).unwrap() + "\n").expect("cannot write --out");
+    }
+}
 Command::Paramsdump => { println!("{}", serde_json::json!({"P": Params::default(), "species": default_species()})); }
-Command::Micro { founders, params, episodes, seconds, seed0, learning_off, threads, events, trace, ablate, count_from, record, push } => {
+Command::Micro { founders, params, episodes, seconds, seed0, learning_off, learn_freeze_at, threads, events, trace, ablate, count_from, record, push, weights_end, record_every, record_from } => {
 if let Some(n) = threads { let _ = rayon::ThreadPoolBuilder::new().num_threads(n).build_global(); }
 let ff = load_founders(Some(&founders), None).unwrap_or_else(|e| { eprintln!("Error loading founders: {}", e); std::process::exit(1); });
 let mut p = Params::default();
@@ -447,6 +762,7 @@ p.pred_min = 0; p.pred_max = 0; p.tree_seeds = false; p.tree_life = false;
 p.floor_da = 0; p.floor_plastic = 0; p.floor_eta = 0.0;
 if count_from > 0.0 { p.count_from = count_from; }
 if learning_off { p.learn_scale = 0.0; }
+if learn_freeze_at > 0.0 { p.learn_freeze_at = learn_freeze_at; }
 match ablate.as_str() {
 "slow" => p.elig_slow_tau = 0.0,
 "hebb" => p.hebb_scale = 0.0,
@@ -487,7 +803,7 @@ let tgt = pv["target_next_pmax"].as_f64();
 let jobs: Vec<(usize, usize)> = (0..gl.len()).flat_map(|gi| (0..episodes).map(move |e| (gi, e))).collect();
 let want_trace = trace.is_some();
 let want_rec = record.is_some();
-let res: Vec<(usize, usize, u32, u32, f64, f64, Vec<u32>, u32, Vec<world::Visit>, Vec<serde_json::Value>, u32, f64, Vec<f64>, Vec<usize>, usize, Vec<serde_json::Value>)> = jobs.par_iter().map(|&(gi, e)| {
+let res: Vec<(usize, usize, u32, u32, f64, f64, Vec<u32>, u32, Vec<world::Visit>, Vec<serde_json::Value>, u32, f64, Vec<f64>, Vec<usize>, usize, Vec<serde_json::Value>, serde_json::Value, serde_json::Value, serde_json::Value, serde_json::Value)> = jobs.par_iter().map(|&(gi, e)| {
 let one = FoundersFile { world: None, lineages: vec![genome::FounderLineage { name: gl[gi].0.clone(), count: 1, genome: Some(gl[gi].2.clone()), genomes: None }] };
 let mut w = world::World::new(seed0.wrapping_add(e as u32), p.clone(), species.clone(), one);
 if let Some((ref pw, tgt)) = push_cfg {
@@ -496,16 +812,22 @@ w.push_target_pmax_next = tgt;
 }
 for a in w.agents.iter_mut() { a.immortal = true; }
 let n = (seconds / DT).round() as u64;
-let every = ((0.25 / DT).round() as u64).max(1);
+let every = ((record_every / DT).round() as u64).max(1);
 let mut tr: Vec<serde_json::Value> = Vec::new();
 let mut rec_steps: Vec<serde_json::Value> = Vec::new();
 let (n_neurons, hid_idx) = w.agents.iter().find(|a| !a.is_pred()).map(|a| (a.net.n, a.net.hid.clone())).unwrap_or((0, Vec::new()));
+// batch rq4: region and labels (expression) of each recorded hidden neuron (net index = tissue index)
+let hid_info = if want_rec { w.agents.iter().find(|a| !a.is_pred()).map(|a| serde_json::json!(hid_idx.iter().map(|&i| serde_json::json!({
+"region": a.tis.region.get(i).copied().unwrap_or(-1), "sign": a.tis.sign.get(i).copied().unwrap_or(0),
+"expr": a.tis.expr.get(i).map(|e| e.iter().map(|x| (x * 1000.0).round() / 1000.0).collect::<Vec<f64>>()).unwrap_or_default()})).collect::<Vec<_>>())).unwrap_or(serde_json::Value::Null) } else { serde_json::Value::Null };
 let mut rec_spk: Vec<u32> = vec![0; hid_idx.len()];
 let mut good_at_from: Option<u32> = None;
+let mut tox_e_at_from: (u32, f64) = (0, 0.0);
 for k in 0..n {
 w.tick();
 if count_from > 0.0 && good_at_from.is_none() && w.t >= count_from {
 good_at_from = Some(w.agents.iter().filter(|a| !a.is_pred()).map(|a| a.eaten).sum());
+tox_e_at_from = (w.agents.iter().filter(|a| !a.is_pred()).map(|a| a.poisoned).sum(), w.agents.iter().filter(|a| !a.is_pred()).map(|a| a.food_e).sum());
 }
 if want_rec {
 if let Some(a) = w.agents.iter().find(|a| !a.is_pred()) {
@@ -514,13 +836,14 @@ rec_spk[bi] += a.st.cnt.get(ui).copied().unwrap_or(0) as u32;
 }
 }
 if (k + 1) % every == 0 {
-if w.t >= count_from {
+if w.t >= record_from.unwrap_or(count_from) {
 if let Some(a) = w.agents.iter().find(|a| !a.is_pred()) {
 let st_i = w.agent_track_state(a.id).map(|s| s as i32).unwrap_or(-1);
 let ps: Vec<f64> = w.patch_p.iter().map(|&x| (x * 1e5).round() / 1e5).collect();
 rec_steps.push(serde_json::json!({
 "t": (w.t * 100.0).round() / 100.0,
 "st": st_i,
+"sp": if st_i >= 0 && (st_i as usize) < w.trees.len() { w.trees[st_i as usize].sp as i64 } else { -1 },
 "p": ps,
 "stopped": a.last_fwd < w.p.track_stop,
 "t_in": if st_i >= 0 { (a.visit_t_in * 100.0).round() / 100.0 } else { -1.0 },
@@ -530,7 +853,8 @@ rec_steps.push(serde_json::json!({
 "mode": a.visit_force_mode,
 "chg": a.visit_force_chg,
 "prev_forced": a.prev_visit_forced,
-"spk": rec_spk
+"spk": rec_spk,
+"eat": (a.last_eat * 1000.0).round() / 1000.0, "good": a.eaten, "tox": a.poisoned
 }));
 }
 }
@@ -556,16 +880,71 @@ let rich: u32 = w.agents.iter().filter(|a| !a.is_pred()).map(|a| a.rich_meals).s
 let good_after = good - good_at_from.unwrap_or(if count_from > 0.0 { good } else { 0 });
 let pmax = w.patch_pmax.clone();
 let tau = w.p.patch_tau;
-(gi, e, good, toxic, alive, energy, by_sp, rich, std::mem::take(&mut w.visits), tr, good_after, tau, pmax, hid_idx, n_neurons, rec_steps)
+let wend = if weights_end.is_some() { w.agents.iter().find(|a| !a.is_pred()).map(|a| {
+let s = &a.tis.syn;
+serde_json::json!((0..s.pre.len()).filter(|&k| s.plastic[k] != 0).map(|k| serde_json::json!([s.pre[k], s.post[k], a.w0tis.get(k).copied().unwrap_or(0), s.w[k]])).collect::<Vec<_>>())
+}).unwrap_or(serde_json::Value::Null) } else { serde_json::Value::Null };
+let od = if w.p.od_pools.is_empty() { serde_json::Value::Null } else {
+serde_json::json!({"region": w.od_region, "phases": w.odph.stat.clone(), "hz_time": w.agents.iter().filter(|a| !a.is_pred()).map(|a| a.hz_time).sum::<f64>(), "after": if count_from > 0.0 { serde_json::json!([good_after, toxic - tox_e_at_from.0, energy - tox_e_at_from.1]) } else { serde_json::Value::Null }, "trees": (0..w.od.len()).map(|k| serde_json::json!([w.od_var[k].0, w.od_var[k].1, w.od_meals[k], w.od_tox[k]])).collect::<Vec<_>>()})
+};
+let ow_json = w.ow.as_ref().and_then(|st| {
+    let a = w.agents.iter().find(|a| !a.is_pred())?;
+    let m = st.metrics.get(&a.id)?;
+    let shares = crate::ow::share_by_mod(m, &st.ref_reflex, &st.ref_oracle);
+    let surplus = crate::ow::surplus_score(m, &st.ref_reflex, &st.ref_oracle, &st.mod_weights);
+    Some(serde_json::json!({
+        "total_energy": m.total_energy,
+        "surplus": surplus,
+        "mod_energy": m.mod_energy,
+        "share_by_mod": shares,
+        "ref_reflex": st.ref_reflex,
+        "ref_greedy": st.ref_greedy,
+        "ref_oracle": st.ref_oracle,
+        "ref_always_open": st.ref_always_open,
+        "anticipation_index": m.anticipation_index(),
+        "ant_pred_open": m.ant_pred_open, "ant_pred_n": m.ant_pred_n,
+        "ant_rand_open": m.ant_rand_open, "ant_rand_n": m.ant_rand_n,
+        "first_repeat_transfer": m.first_repeat_transfer(),
+        "rep_good_open": m.rep_good_open, "rep_good_n": m.rep_good_n,
+        "rep_bad_open": m.rep_bad_open, "rep_bad_n": m.rep_bad_n,
+        "curiosity_signs": m.curiosity_signs(),
+        "mouth_open_frac": m.mouth_open_frac(),
+        "silent_caught_pred": m.silent_caught_pred,
+        "silent_caught_rand": m.silent_caught_rand,
+        "taste_count": m.taste_count,
+        "traps_hit": m.traps_hit,
+        "salient_hit": m.salient_hit,
+        "food_eaten": m.food_eaten,
+        "repeat_sign": st.repeat_sign,
+        "count_n": st.count_n,
+        "jackpot_sp": st.jackpot_sp,
+        "lap": st.lap,
+    }))
+}).or_else(|| {
+    // ow2: what the animal earned by rule, and its trails
+    let a = w.agents.iter().find(|a| !a.is_pred())?;
+    let st = w.ow2.as_ref()?;
+    let r = &st.w.rules;
+    Some(serde_json::json!({"ow2": st.lives.get(&a.id)?.m, "modules": ow2::MOD_NAMES, "herald": format!("{:?}", r.herald), "sector": r.sector,
+        "dir0": r.dir0, "levels": (0..6).map(|j| r.level(j)).collect::<Vec<_>>()}))
+}).unwrap_or(serde_json::Value::Null);
+(gi, e, good, toxic, alive, energy, by_sp, rich, std::mem::take(&mut w.visits), tr, good_after, tau, pmax, hid_idx, n_neurons, rec_steps, od, hid_info, wend, ow_json)
 }).collect();
 if let Some(ref rf) = record {
 let mut txt = String::new();
 for r in &res {
 let head = serde_json::json!({"lineage": gl[r.0].0, "genome": gl[r.0].1, "episode": r.1, "seed": seed0.wrapping_add(r.1 as u32),
-"learning": !learning_off, "patch_tau": r.11, "pmax": r.12, "hid_idx": r.13, "n_neurons": r.14, "steps": r.15});
+"learning": !learning_off, "patch_tau": r.11, "pmax": r.12, "hid_idx": r.13, "hid_info": r.17, "n_neurons": r.14, "steps": r.15});
 txt += &head.to_string(); txt.push('\n');
 }
 fs::write(rf, txt).expect("cannot write --record");
+}
+if let Some(ref wf) = weights_end {
+let mut txt = String::new();
+for r in &res {
+txt += &serde_json::json!({"lineage": gl[r.0].0, "episode": r.1, "learning": !learning_off, "syn": r.18}).to_string(); txt.push('\n');
+}
+fs::write(wf, txt).expect("cannot write --weights-end");
 }
 if let Some(ref tf) = trace {
 let mut txt = String::new();
@@ -602,7 +981,9 @@ println!("{}", serde_json::json!({"lineage": name, "genome": k, "episodes": mine
 "patch_tau_per_episode": mine.iter().map(|r| r.11).collect::<Vec<f64>>(),
 "rich": mine.iter().map(|r| r.7 as f64).sum::<f64>() / nn,
 "energy": mine.iter().map(|r| r.5).sum::<f64>() / nn, "energy_per_episode": mine.iter().map(|r| r.5).collect::<Vec<f64>>(),
-"meals_by_species": (0..species.len()).map(|i| mine.iter().map(|r| r.6[i] as f64).sum::<f64>() / nn).collect::<Vec<f64>>(), "agents": mine.iter().map(|r| r.4).sum::<f64>() / nn, "learning": !learning_off}));
+"od_per_episode": mine.iter().map(|r| r.16.clone()).collect::<Vec<serde_json::Value>>(),
+"ow_per_episode": mine.iter().map(|r| r.19.clone()).collect::<Vec<serde_json::Value>>(),
+"meals_by_species": (0..species.len()).map(|i| mine.iter().map(|r| r.6[i] as f64).sum::<f64>() / nn).collect::<Vec<f64>>(), "agents": mine.iter().map(|r| r.4).sum::<f64>() / nn, "learning": !learning_off, "learn_freeze_at": p.learn_freeze_at}));
 }
 }
 Command::View { dir, port } => {

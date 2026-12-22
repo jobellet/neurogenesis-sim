@@ -1,7 +1,7 @@
 use crate::dev::develop;
 use crate::genome::{crossover, gen_dist, gradient_genome, mutate, FoundersFile, Genome};
 use crate::lif::{compile_net, new_net_state, run_brain_push, BrainRuntime, Net, NetState, PlasticityCfg};
-use crate::params::{Params, TreeOverrides, TreeSpecies, DT, NIN, SEE0, TASTE0};
+use crate::params::{OdPhase, Params, TreeOverrides, TreeSpecies, BAND0, DT, NIN, SEE0, TASTE0};
 use crate::rng::Mulberry32;
 use crate::tissue::{BrainStats, Tissue};
 use rayon::prelude::*;
@@ -125,6 +125,13 @@ pub immortal: bool,
 pub dead: bool,
 pub clock_ph: f64,
 pub last_fwd: f64,
+/// batch rq4: the eat command of the last step (recorded by micro --record)
+pub last_eat: f64,
+/// batch rq5: seconds spent at hazard trees
+pub hz_time: f64,
+/// batch rq4 (rpeFbGain): filtered D1-minus-D2 output rate (Hz) and the learned output cells (cell, +1 D1-like / -1 D2-like)
+pub val_tr: f64,
+pub vpost: Vec<(usize, f32)>,
 /// time of the last fruit meal of each species (rule family "sequence")
 pub meal_t: Vec<f64>,
 /// fruit meals of each species, and the energy of all meals (toxic ones negative); read by `micro`
@@ -135,6 +142,8 @@ pub rich_meals: u32,
 /// running mean of good-meal signals (rewardRpe)
 pub meal_avg: f64,
 pub pending: Vec<(f64, f64)>,
+/// batch dh1: energy still to be drained by delayed harms that have started (harmDrainTau)
+pub drains: Vec<f64>,
 pub gut: Vec<(f64, usize, Option<TreeOverrides>)>,
 pub inp: [f64; NIN],
 pub w_hit: [f64; 4],
@@ -233,6 +242,18 @@ pub epoch: u64,
 #[serde(default)]
 pub prev: usize,
 }
+/// One meal from a tree, recorded only when `meal_log_on` (the `run --meal-log` option): who ate which species, and whether
+/// it was toxic under the rule in force. Recording changes nothing that is computed.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub struct MealEvent {
+pub t: f64,
+pub agent: u64,
+pub lineage: u32,
+pub sp: usize,
+pub toxic: bool,
+/// the toxic species of the rotating rule at the meal (-1: none)
+pub toxic_sp: i64,
+}
 /// One visit of a state on the 1D track (`trackLog`): what the animal did there, and the rule in force when it left
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Visit {
@@ -285,10 +306,31 @@ mate: Option<usize>,
 // Time spent per phase of a step, in nanoseconds (printed by `run` when WO_PROFILE is set).
 pub static PROF: [std::sync::atomic::AtomicU64; 10] = [const { std::sync::atomic::AtomicU64::new(0) }; 10];
 pub const PROF_NAMES: [&str; 10] = ["trees", "grids", "sense", "brain", "act", "develop (births)", "collisions", "clean+reseed", "sample", "speciate"];
-#[inline] fn prof_add(i: usize, t0: std::time::Instant) { PROF[i].fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); }
+#[inline] fn prof_add(i: usize, t0: crate::clock::Instant) { PROF[i].fetch_add(t0.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed); }
 /// Debug counters: stillborn and viable births by (predator, sexual), printed with WO_PROFILE.
 pub static SB: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
 pub static BN: [std::sync::atomic::AtomicU64; 4] = [const { std::sync::atomic::AtomicU64::new(0) }; 4];
+/// batch rq5c: three-phase latent-structure world state (see Params::od_phases)
+#[derive(Clone, Debug, Default)]
+pub struct OdPhaseState { pub next: usize, pub cur: Option<usize>, pub nofruit: Vec<bool>, pub stat: Vec<Vec<[f64; 3]>>, pub last_ti: HashMap<u64, usize> }
+
+/// ow2: the senses of an animal in the 2-D orchard with nested rules. Animals do not feel each other there.
+fn ow2_sense(st: &crate::ow2::Ow2State, a: &Agent, sb: &crate::params::SpeciesBody, p: &Params) -> SenseOut {
+let mut inp = [0.0f64; NIN];
+inp[0] = 1.0;
+inp[1] = a.energy / p.max_energy;
+inp[3] = a.bump;
+inp[4] = (a.clock_ph + TAU * sb.clock_f * DT).sin();
+inp[5] = a.last_fwd;
+if p.ow_age_input { inp[18] = (a.age / p.ow_life_sec.max(1.0)).clamp(0.0, 1.0); }
+inp[26] = a.good; inp[27] = a.bad;
+inp[31] = (a.ang.sin() + 1.0) * 0.5;
+inp[32] = (a.ang.cos() + 1.0) * 0.5;
+let none = crate::ow2::Life::default();
+let lf = st.lives.get(&a.id).unwrap_or(&none);
+let f = st.w.brain_inputs(lf, a.x, a.y, a.ang, sb.size, &sb.w_ang, &sb.w_len, p.od_band_width, &|o| crate::ow::band_scale(o, p), &mut inp);
+SenseOut { inp, w_hit: f.w_hit, w_f: f.w_f, food: None, prey: None, mate: None }
+}
 pub struct World {
 pub p: Params,
 pub species: Vec<TreeSpecies>,
@@ -326,12 +368,35 @@ pub rule: Option<Rule>,
 pub rich_meals: u64,
 /// 1D track (trackStates > 0): visits of states, recorded when trackLog is on (read by `micro --events`)
 pub visits: Vec<Visit>,
+/// meals from trees, when `meal_log_on` (drained by `run --meal-log`)
+pub meal_log: Vec<MealEvent>,
+pub meal_log_on: bool,
 /// 1D track: per agent id, the state it stands in now: (tree index, time it entered, good, toxic and rich meals at entry)
 track_zone: HashMap<u64, (usize, f64, u32, u32, u32, bool)>,
 /// patch task: attempts of each animal when it entered its current state
 track_tries_in: HashMap<u64, u32>,
 /// 1D track, scripted policies "learn1" and "infer": per agent, the epoch and what each species gave in it (-1 toxic, 1 good, 2 rich, 0 unknown)
 track_mem: HashMap<u64, (u64, [i8; 3])>,
+/// 1D track, scripted policy "reflex": per agent, the tree of its last immediately toxic meal (forgotten at the next tree)
+track_last_bad: HashMap<u64, usize>,
+/// batch dh1 scripted policies: each agent's recent meals (time, species)
+track_hist: HashMap<u64, Vec<(f64, usize)>>,
+/// batch rq3: odour, (species, variant), region, and per-tree meals and toxic meals given in this life (odPools)
+pub od: Vec<Vec<f64>>,
+pub od_var: Vec<(usize, usize)>,
+/// batch rq4 (odSwapAt): the trees' odours have been replaced by fresh ones from the same map
+pub od_swapped: bool,
+pub od_reversed: bool,
+/// batch rq5: true odours of the trees while the exposure-phase scramble is on
+pub od_true: Vec<Vec<f64>>,
+/// batch rq5c: three-phase world state (next phase, current phase, trees without fruit, per-phase per-species
+/// [arrivals, s present, meals], last tree of each animal)
+pub odph: OdPhaseState,
+pub od_region: usize,
+pub od_meals: Vec<u32>,
+pub od_tox: Vec<u32>,
+/// rq3 scripted learner memory: (odour, +1 good meal / -2 toxic meal)
+od_mem: HashMap<u64, Vec<(Vec<f64>, f64)>>,
 /// "precond" world: true once neutral Phase 1 has ended and states switched to Phase 2 uniform layout
 pub precond_switched: bool,
 /// patch task (patchTask): current reward probability and maximum of each state
@@ -340,6 +405,12 @@ pub patch_pmax: Vec<f64>,
 /// patch task T4 perturbation current (`i32` per neuron per tick) and optional target next-state `p_max`
 pub push_weights: Vec<i32>,
 pub push_target_pmax_next: Option<f64>,
+/// ow1 (2026-12-21): open-ended worlds with nested hidden rules (None when ow_on == false)
+pub ow: Option<crate::ow::OwState>,
+/// ow2 (2026-12-22): the 2-D orchard with nested hidden rules (None when ow2_on == false)
+pub ow2: Option<crate::ow2::Ow2State>,
+/// a person at the controls (web demo): forward, turn, eat, bite of every forager, instead of its brain's output
+pub manual: Option<[f64; 4]>,
 grid_s: SpatialGrid,
 grid_a: SpatialGrid,
 smell: SmellCache,
@@ -354,6 +425,12 @@ pub fn new(seed: u32, mut p: Params, species: Vec<TreeSpecies>, founders: Founde
 if let Some(ref w_ov) = founders.world {
 p.apply_overrides(w_ov);
 }
+// ow2: the orchard has its own size, trees and rules; the simulator's trees and rocks are not used
+let ow2 = if p.ow2_on {
+let st = crate::ow2::Ow2State::new(seed, &p.ow2);
+p.w = st.w.w; p.h = st.w.h;
+Some(st)
+} else { None };
 let mut rng = Mulberry32::new(seed);
 let habitat = Some(make_habitat(&mut rng));
 let mut w = Self {
@@ -391,14 +468,18 @@ toxic_start: 0.0,
 rule: None,
 rich_meals: 0,
 visits: Vec::new(),
+meal_log: Vec::new(), meal_log_on: false,
 track_zone: HashMap::new(),
 track_tries_in: HashMap::new(),
-track_mem: HashMap::new(),
+track_mem: HashMap::new(), track_last_bad: HashMap::new(), track_hist: HashMap::new(), od: Vec::new(), od_var: Vec::new(), od_swapped: false, od_reversed: false, od_true: Vec::new(), odph: OdPhaseState::default(), od_region: 0, od_meals: Vec::new(), od_tox: Vec::new(), od_mem: HashMap::new(),
 precond_switched: false,
 patch_p: Vec::new(),
 patch_pmax: Vec::new(),
 push_weights: Vec::new(),
 push_target_pmax_next: None,
+ow: None,
+ow2,
+manual: None,
 grid_s: SpatialGrid::new(),
 grid_a: SpatialGrid::new(),
 smell: SmellCache::new(),
@@ -428,8 +509,39 @@ w.spawn_at_floor(&gs[k % gs.len()], x, y, lid, false, 0);
 }
 }
 if w.p.track_states > 0 { w.make_track(); }
+if w.ow2.is_some() { w.trees.clear(); w.rocks.clear(); }
 w.sample();
 w
+}
+/// ow2: one animal eats, tastes, reads signs and follows trails; scripted animals (trackPolicy "ow2:<name>", see
+/// `ow2::BotKind::parse`) also choose their movement here. The mouth is open when "eat" is on, the tongue out when "bite" is.
+fn ow2_act(&mut self, idx: usize, fwd: &mut f64, turn: &mut f64, eat: &mut f64, bite: f64, dt: f64) {
+let Some(st) = self.ow2.as_mut() else { return };
+let (id, x, y, ang, r) = { let a = &self.agents[idx]; (a.id, a.x, a.y, a.ang, a.r) };
+let lf = st.lives.entry(id).or_default();
+let mut tongue = bite > 0.0;
+let kind = self.p.track_policy.strip_prefix("ow2:").and_then(crate::ow2::BotKind::parse);
+if let Some(k) = kind {
+let (seed, n, nf) = (self.seed, st.w.sites.len(), st.w.cfg.n_fog);
+let bot = st.bots.entry(id).or_insert_with(|| crate::ow2::Bot::new(k, seed, n, nf));
+let (f, tu, m, tg) = bot.act(&st.w, lf, x, y, ang, r);
+*fwd = f; *turn = tu; *eat = if m { 1.0 } else { 0.0 }; tongue = tg;
+}
+let o = st.w.interact(lf, x, y, r, *eat > 0.0, tongue, fwd.abs() < self.p.track_stop, dt);
+if let Some(bot) = st.bots.get_mut(&id) { bot.learn(&st.w, lf, &o); }
+if o.hold { *fwd = 0.0; }
+let a = &mut self.agents[idx];
+a.food_e += o.de;
+a.energy = (a.energy + o.de).min(self.p.max_energy);
+a.dopa += o.da;
+if o.good { a.good = 1.0; }
+if o.bad { a.bad = 1.0; }
+match o.ev {
+crate::ow2::Event::Food => { a.eaten += 1; self.meals += 1; }
+crate::ow2::Event::Hidden => { a.eaten += 1; a.rich_meals += 1; self.meals += 1; self.rich_meals += 1; }
+crate::ow2::Event::Trap | crate::ow2::Event::Bitter => { a.poisoned += 1; self.toxic_meals += 1; }
+_ => {}
+}
 }
 /// Current 1D-track state index of `agent_id`, if standing inside one.
 pub fn agent_track_state(&self, agent_id: u64) -> Option<usize> {
@@ -534,7 +646,52 @@ let sp_len = self.p.w / n as f64;
 let y = self.p.h * 0.5;
 self.trees.clear();
 self.rocks.clear();
-if self.p.rule_families == "precond" && n == 6 && nsp == 3 && !self.precond_switched {
+if !self.p.od_pools.is_empty() {
+// batch rq3: trees from the plant pools of one region (own generator from the life's seed: the main sequence is unchanged)
+let ns = self.p.od_pools[0].len();
+let per = self.p.od_per_sp.max(1);
+let nt = ns * per;
+let len = self.p.w / nt as f64;
+let mut pr = Mulberry32::new(crate::rng::fmix32(self.seed ^ 0x0D0D_5EED));
+let r = pr.rint(self.p.od_pools.len());
+let mut order: Vec<usize> = (0..nt).map(|k| k / per).collect();
+for i in (1..nt).rev() { let j = pr.rint(i + 1); order.swap(i, j); }
+// batch rq5: structured order: a predictor species is always followed by its hazard species, the rest random
+let nt = if !self.p.od_pairs.is_empty() {
+let ntr = if self.p.od_n_trees > 0 { self.p.od_n_trees } else { nt };
+let in_pair: Vec<usize> = self.p.od_pairs.iter().flatten().copied().collect();
+let others: Vec<usize> = (0..ns).filter(|s| !in_pair.contains(s)).collect();
+let pfrac = 2.0 * self.p.od_pairs.len() as f64 / ns as f64;
+order.clear();
+while order.len() < ntr {
+if (pr.next_f64() < pfrac || others.is_empty()) && order.len() + 1 < ntr {
+let pi = pr.rint(self.p.od_pairs.len()); order.push(self.p.od_pairs[pi][0]); order.push(self.p.od_pairs[pi][1]);
+} else if !others.is_empty() { order.push(others[pr.rint(others.len())]); } else { order.push(self.p.od_pairs[0][0]); }
+}
+order.truncate(ntr);
+ntr
+} else { nt };
+let len = self.p.w / nt as f64;
+self.od.clear(); self.od_var.clear();
+for k in 0..nt {
+let s = order[k];
+let nv = self.p.od_pools[r][s].len();
+let v = pr.rint(if self.p.od_swap_at > 0.0 { (nv / 2).max(1) } else { nv });
+self.add_tree((k as f64 + 0.5) * len, y, s, Some(16.0), false, None, None);
+let mx = self.species[s].max;
+self.trees.last_mut().unwrap().fruit = mx;
+self.od.push(self.p.od_pools[r][s][v].clone());
+self.od_var.push((s, v));
+}
+self.od_region = r; self.od_meals = vec![0; nt]; self.od_tox = vec![0; nt];
+if self.p.od_scramble_until > 0.0 {
+// batch rq5 control: during exposure each tree shows the odour of another tree (random permutation)
+let mut perm: Vec<usize> = (0..nt).collect();
+for i in (1..nt).rev() { let j = pr.rint(i + 1); perm.swap(i, j); }
+self.od_true = self.od.clone();
+for k in 0..nt { self.od[k] = self.od_true[perm[k]].clone(); }
+}
+} else if self.p.rule_families == "precond" && n == 6 && nsp == 3 && !self.precond_switched {
 let (a, b, c) = Self::precond_pair(self.seed, nsp);
 let dx = self.p.precond_close_dx.clamp(40.0, 120.0);
 let layout = [(75.0, a), (75.0 + dx, b), (295.0, c), (450.0, b), (450.0 + dx, a), (725.0, c)];
@@ -544,10 +701,16 @@ let mx = self.species[sp].max;
 self.trees.last_mut().unwrap().fruit = mx;
 }
 } else {
+let mut order: Vec<usize> = (0..n).map(|k| k % nsp).collect();
+if self.p.track_shuffle {
+// batch cl2: the species order of the trees, shuffled per life by its own generator (the main sequence is unchanged)
+let mut pr = Mulberry32::new(self.seed ^ 0x5a17_c0de);
+for i in (1..n).rev() { let j = pr.rint(i + 1); order.swap(i, j); }
+}
 for k in 0..n {
 let x = (k as f64 + 0.5) * sp_len;
-self.add_tree(x, y, k % nsp, Some(16.0), false, None, None);
-let mx = self.species[k % nsp].max;
+self.add_tree(x, y, order[k], Some(16.0), false, None, None);
+let mx = self.species[order[k]].max;
 let t = self.trees.last_mut().unwrap();
 t.fruit = mx;
 }
@@ -569,6 +732,12 @@ self.p.patch_tau = self.p.patch_tau_set[k];
 self.patch_p = pm.clone();
 self.patch_pmax = pm;
 }
+if self.p.ow_on {
+let ow_st = crate::ow::build_life(self.seed, self.trees.len(), &self.p);
+self.od = ow_st.trees.iter().map(|t| vec![t.od[0], t.od[1], t.od[2], 0.0, 0.0, 0.0]).collect();
+for tr in self.trees.iter_mut() { tr.fruit = 100.0; }
+self.ow = Some(ow_st);
+}
 for i in 0..self.agents.len() {
 let x = self.rng.range(0.0, self.p.w);
 self.agents[i].x = x;
@@ -585,9 +754,9 @@ births: 0, deaths: 0, reseeds: 0, sex_births: 0, hybrids: 0, kills: 0,
 stillborn: 0, meals: 0, toxic_meals: 0, history: Vec::new(),
 habitat: None, seedlings: 0, carried: 0, tree_deaths: 0, n_species: 0,
 next_rep: 0.0, toxic_sp: None, toxic_start: 0.0, rule: None, rich_meals: 0,
-visits: Vec::new(), track_zone: HashMap::new(), track_tries_in: HashMap::new(), track_mem: HashMap::new(),
+visits: Vec::new(), meal_log: Vec::new(), meal_log_on: false, track_zone: HashMap::new(), track_tries_in: HashMap::new(), track_mem: HashMap::new(), track_last_bad: HashMap::new(), track_hist: HashMap::new(), od: Vec::new(), od_var: Vec::new(), od_swapped: false, od_reversed: false, od_true: Vec::new(), odph: OdPhaseState::default(), od_region: 0, od_meals: Vec::new(), od_tox: Vec::new(), od_mem: HashMap::new(),
 precond_switched: false, patch_p: Vec::new(), patch_pmax: Vec::new(),
-push_weights: Vec::new(), push_target_pmax_next: None,
+push_weights: Vec::new(), push_target_pmax_next: None, ow: None, ow2: None, manual: None,
 grid_s: SpatialGrid::new(), grid_a: SpatialGrid::new(), smell: SmellCache::new(),
 }
 }
@@ -867,7 +1036,7 @@ false
 }
 fn speciate(&mut self, c: &mut Agent, parents: &[u32]) {
 if !self.p.speciation { return; }
-let _ps = std::time::Instant::now();
+let _ps = crate::clock::Instant::now();
 self.speciate_inner(c, parents);
 prof_add(9, _ps);
 }
@@ -950,10 +1119,105 @@ self.add_pellet(ax, ay, e, true);
 }
 }
 }
+/// batch rq5c: re-assign every track tree to the species order of a phase (own generator per phase and life)
+fn apply_od_phase(&mut self, ph: &OdPhase, idx: usize) {
+let nt = self.od.len().min(self.trees.len()); let r = self.od_region;
+let mut pr = Mulberry32::new(crate::rng::fmix32(self.seed ^ 0x0DF0_0000 ^ (idx as u32).wrapping_mul(0x9E37_79B9)));
+let (np, nsg) = (ph.pairs.len(), ph.singles.len());
+let pfrac = if np + nsg == 0 { 0.0 } else { np as f64 / (np + nsg) as f64 };
+let mut order: Vec<usize> = Vec::new();
+while order.len() < nt {
+if np > 0 && (nsg == 0 || pr.next_f64() < pfrac) && order.len() + 1 < nt {
+let pi = pr.rint(np); order.push(ph.pairs[pi][0]); order.push(ph.pairs[pi][1]);
+} else if nsg > 0 { order.push(ph.singles[pr.rint(nsg)]); } else { order.push(ph.pairs[0][1]); }
+}
+if self.odph.nofruit.len() != nt { self.odph.nofruit = vec![false; nt]; }
+for k in 0..nt {
+let s = order[k]; let nv = self.p.od_pools[r][s].len().max(1); let v = pr.rint(nv);
+self.od[k] = self.p.od_pools[r][s][v].clone(); self.od_var[k] = (s, v);
+self.trees[k].sp = s;
+let has = ph.fruit.contains(&s); self.odph.nofruit[k] = !has;
+self.trees[k].fruit = if has { self.species[s].max } else { 0.0 };
+}
+}
 /// One simulation step (1/30 s). Sensing and brain ticks run in parallel via rayon.
 pub fn tick(&mut self) {
 let dt = DT;
 self.t += dt;
+if let Some(st) = self.ow2.as_mut() { st.w.tick(dt); }
+// batch rq4 (odSwapAt): at this time every tree gets a fresh odour from the second half of its species' variants (same
+// map, never smelled before in this life): only a learned rule, not memorized trees, keeps the choices right
+// batch rq5: end of the exposure-phase scramble; hazard trees harm per s of presence
+if !self.od_true.is_empty() && self.t >= self.p.od_scramble_until {
+self.od = std::mem::take(&mut self.od_true);
+}
+if !self.p.od_phases.is_empty() && !self.od.is_empty() {
+while self.odph.next < self.p.od_phases.len() && self.t >= self.p.od_phases[self.odph.next].from {
+let (ph, i) = (self.p.od_phases[self.odph.next].clone(), self.odph.next);
+self.apply_od_phase(&ph, i); self.odph.cur = Some(i); self.odph.next += 1;
+}
+if let Some(c) = self.odph.cur {
+let ns = self.p.od_pools[self.od_region].len();
+if self.odph.stat.len() != self.p.od_phases.len() { self.odph.stat = vec![vec![[0.0; 3]; ns]; self.p.od_phases.len()]; }
+let hz: Vec<(u64, usize)> = self.track_zone.iter().map(|(&id, z)| (id, z.0)).collect();
+for (id, ti) in hz {
+if ti >= self.trees.len() { continue; }
+let sp = self.trees[ti].sp;
+if sp < ns {
+self.odph.stat[c][sp][1] += dt;
+if self.odph.last_ti.get(&id) != Some(&ti) { self.odph.stat[c][sp][0] += 1.0; }
+}
+self.odph.last_ti.insert(id, ti);
+if self.p.od_hazard_rate > 0.0 && self.p.od_phases[c].hazard.contains(&sp) {
+if let Some(a) = self.agents.iter_mut().find(|a| a.id == id && !a.is_pred()) {
+let h = self.p.od_hazard_rate * dt;
+a.energy -= h; a.food_e -= h; a.hz_time += dt;
+a.dopa -= h / 25.0; a.bad = 1.0;
+}
+}
+}
+}
+}
+if self.p.od_hazard_rate > 0.0 && self.t >= self.p.od_hazard_from && !self.p.od_hazard_species.is_empty() {
+let hz: Vec<(u64, usize)> = self.track_zone.iter().map(|(&id, z)| (id, z.0)).collect();
+for (id, ti) in hz {
+if ti < self.trees.len() && self.p.od_hazard_species.contains(&self.trees[ti].sp) {
+if let Some(a) = self.agents.iter_mut().find(|a| a.id == id && !a.is_pred()) {
+let h = self.p.od_hazard_rate * dt;
+a.energy -= h; a.food_e -= h; a.hz_time += dt;
+a.dopa -= h / 25.0; a.bad = 1.0;
+}
+}
+}
+}
+// batch rq4 (odReverseAt): rule reversal: every food tree takes an odour of the poison side of the map and every trap
+// tree an odour of the food side (same map, poison and safe sides exchanged)
+if self.p.od_reverse_at > 0.0 && !self.od_reversed && self.t >= self.p.od_reverse_at && !self.od.is_empty() {
+self.od_reversed = true;
+let mut pr = Mulberry32::new(crate::rng::fmix32(self.seed ^ 0x7E7E_0D0D));
+let r = self.od_region;
+let ns = self.p.od_pools[r].len();
+let nfood = ns.saturating_sub(2).max(1);
+for k in 0..self.od.len() {
+let s = self.od_var[k].0;
+let s2 = if s >= nfood { pr.rint(nfood) } else { nfood + pr.rint(ns - nfood) };
+let v2 = pr.rint(self.p.od_pools[r][s2].len());
+self.od[k] = self.p.od_pools[r][s2][v2].clone();
+self.od_var[k] = (s, v2);
+}
+}
+if self.p.od_swap_at > 0.0 && !self.od_swapped && self.t >= self.p.od_swap_at && !self.od.is_empty() {
+self.od_swapped = true;
+let mut pr = Mulberry32::new(crate::rng::fmix32(self.seed ^ 0x5A5A_0D0D));
+let r = self.od_region;
+for k in 0..self.od.len() {
+let s = self.od_var[k].0;
+let nv = self.p.od_pools[r][s].len(); let half = (nv / 2).max(1);
+let v2 = if nv > half { half + pr.rint(nv - half) } else { pr.rint(nv) };
+self.od[k] = self.p.od_pools[r][s][v2].clone();
+self.od_var[k] = (s, v2);
+}
+}
 if self.p.patch_task && !self.patch_p.is_empty() {
 // states with nobody in them replenish towards their maximum (the state being exploited does not)
 let occupied: Vec<usize> = self.track_zone.values().map(|z| z.0).collect();
@@ -966,14 +1230,16 @@ if self.t >= self.next_rep {
 self.redraw_reps();
 self.next_rep = self.t + self.p.species_rep_every;
 }
-let _pt = std::time::Instant::now();
+let _pt = crate::clock::Instant::now();
 // 1. Update trees
 let mut new_seeds: Vec<(usize, f64, f64, Option<TreeOverrides>)> = Vec::new();
 let mut any_dead_tree = false;
 for ti in 0..self.trees.len() {
 let in_seas = self.in_season(&self.trees[ti]);
+let nofr = ti < self.odph.nofruit.len() && self.odph.nofruit[ti];
 let t = &mut self.trees[ti];
 t.age += dt;
+if nofr { t.fruit = 0.0; continue; }
 if self.p.tree_life && t.age >= t.life {
 t.dead = true;
 any_dead_tree = true;
@@ -1041,7 +1307,7 @@ break;
 }
 }
 }
-prof_add(0, _pt); let _pt = std::time::Instant::now();
+prof_add(0, _pt); let _pt = crate::clock::Instant::now();
 // 2. Rebuild spatial grids and L1-friendly smell lists (zero allocations)
 self.grid_s.prepare(self.p.w, self.p.h);
 self.grid_a.prepare(self.p.w, self.p.h);
@@ -1085,7 +1351,7 @@ if s > 0.05 { self.smell.eaters.push((a.x, a.y, s, i)); }
 }
 }
 }
-prof_add(1, _pt); let _pt = std::time::Instant::now();
+prof_add(1, _pt); let _pt = crate::clock::Instant::now();
 // 3. Parallel sensing across all alive agents
 let body_f = self.p.species_body(false);
 let body_p = self.p.species_body(true);
@@ -1098,6 +1364,8 @@ let agents_ref = &self.agents;
 let grid_s_ref = &self.grid_s;
 let grid_a_ref = &self.grid_a;
 let smell_ref = &self.smell;
+let od_ref = &self.od;
+let ow2_ref = self.ow2.as_ref();
 let sense_outs: Vec<Option<SenseOut>> = (0..agents_ref.len())
 .into_par_iter()
 .map(|idx| {
@@ -1108,6 +1376,7 @@ return None;
 let pred = a.is_pred();
 let sb = if pred { &body_p } else { &body_f };
 let r = sb.size;
+if let Some(st) = ow2_ref { return Some(ow2_sense(st, a, sb, p_ref)); }
 let mut ux = [0.0f64; 4];
 let mut uy = [0.0f64; 4];
 let mut t_hit = [0.0f64; 4];
@@ -1126,6 +1395,7 @@ if sb.w_len[i] > max_l { max_l = sb.w_len[i]; }
 }
 let mut mouth = 0.0;
 let mut taste: Option<usize> = None;
+let mut od_ti: Option<usize> = None;
 let mut food_d = 1e9f64;
 let mut prey_d = 1e9f64;
 let mut food: Option<StaticRef> = None;
@@ -1166,6 +1436,7 @@ food_d = d2;
 food = if edible { Some(sref) } else { None };
 mouth = 1.0;
 taste = sp_opt;
+if kind == 0 { od_ti = Some(oi); }
 }
 if p_ref.track_whisker_odour && kind == 0 && d2 < touch_r * touch_r {
 if let Some(sp) = sp_opt { if sp < 3 { s_hit[sp] = 1.0; } }
@@ -1285,6 +1556,84 @@ inp[23] = s_hit[0]; inp[24] = s_hit[1]; inp[25] = s_hit[2];
 inp[26] = a.good; inp[27] = a.bad; inp[28] = day_val;
 // taste: the species of the fruit under the mouth (the food that "eat" would take now)
 if let Some(sp) = taste { if sp < 3 { inp[TASTE0 + sp] = 1.0; } }
+// batch rq3 / rq4 (odPools): the smell and taste inputs carry the 6 odour channels of the tree the animal stands at
+// (smell 23-25 = channels 0-2, taste 33-35 = channels 3-5), instead of species flags; 0 between trees
+if !od_ref.is_empty() {
+for c in 0..3 { inp[23 + c] = 0.0; inp[TASTE0 + c] = 0.0; }
+if let Some(ti) = od_ti {
+if let Some(ref ow_st) = self.ow {
+if let Some(ot) = ow_st.trees.get(ti) {
+let tasted = ow_st.cur_tree.get(&a.id) == Some(&ti) && ow_st.tasted.get(&a.id).copied().unwrap_or(false);
+let sp_done = ow_st.cur_tree.get(&a.id) == Some(&ti) && ow_st.signpost_done.get(&a.id).copied().unwrap_or(false);
+if ot.silent && !tasted {
+for i in 0..4 { inp[10 + i] = 0.0; }
+} else {
+let raw_od = if ot.noisy_tv {
+ow_st.noisy_od.get(&a.id).copied().unwrap_or(ot.od)
+} else {
+[ot.od[0] * ot.jitter_scale, ot.od[1] * ot.jitter_scale, ot.od[2] * ot.jitter_scale]
+};
+let bw = self.p.od_band_width.max(1e-3);
+let band_scale = crate::ow::band_scale(&raw_od, p_ref);
+for c in 0..3 {
+let x = raw_od[c];
+inp[23 + c] = x;
+let x = x * band_scale;
+for b in 0..5 { let z = (x.clamp(0.0, 1.0) - 0.25 * b as f64) / bw; inp[BAND0 + 5 * c + b] = (-0.5 * z * z).exp(); }
+}
+if tasted {
+if ot.is_trap { inp[TASTE0 + 1] = 1.0; } else { inp[TASTE0] = 1.0; }
+}
+if ot.is_signpost && sp_done {
+if ot.signpost_val > 0 { inp[TASTE0] = 1.0; } else { inp[TASTE0 + 1] = 1.0; }
+}
+}
+if p_ref.ow_dark_context { inp[28] = if ot.dark_seg { 1.0 } else { 0.0 }; }
+if p_ref.ow_age_input { inp[18] = (a.age / p_ref.ow_life_sec.max(1.0)).clamp(0.0, 1.0); }
+}
+} else if let Some(o) = od_ref.get(ti) {
+for c in 0..3 { inp[23 + c] = o.get(c).copied().unwrap_or(0.0); inp[TASTE0 + c] = o.get(3 + c).copied().unwrap_or(0.0); }
+let bw = self.p.od_band_width.max(1e-3);
+for c in 0..3 { let x = o.get(c).copied().unwrap_or(0.0); for b in 0..5 { let z = (x - 0.25 * b as f64) / bw; inp[BAND0 + 5 * c + b] = (-0.5 * z * z).exp(); } }
+}
+} else if p_ref.ow_on && p_ref.ow_smell_lead > 0.0 {
+// Fix 1 (2026-12-21): pre-contact odour preview strictly ahead on the 1D track for non-silent trees only.
+// Leaves contact (`inp[2]`), fruit (`f_hit`), and taste (`TASTE0`) at 0 until actual arrival.
+if let Some(ref ow_st) = self.ow {
+let mut best_ti: Option<usize> = None;
+let mut best_dx = f64::INFINITY;
+for (ti_c, tr_c) in trees_ref.iter().enumerate() {
+let touch_r_c = r + tr_c.r + 3.0;
+let dx_w = (tr_c.x - a.x).rem_euclid(p_ref.w);
+if dx_w > touch_r_c && dx_w <= touch_r_c + p_ref.ow_smell_lead && dx_w < best_dx {
+best_dx = dx_w;
+best_ti = Some(ti_c);
+}
+}
+if let Some(ti_p) = best_ti {
+if let Some(ot) = ow_st.trees.get(ti_p) {
+if !ot.silent {
+let raw_od = if ot.noisy_tv {
+[0.5, 0.5, 0.5]
+} else {
+[ot.od[0] * ot.jitter_scale, ot.od[1] * ot.jitter_scale, ot.od[2] * ot.jitter_scale]
+};
+let bw = self.p.od_band_width.max(1e-3);
+let band_scale = crate::ow::band_scale(&raw_od, p_ref);
+for c in 0..3 {
+let x = raw_od[c];
+inp[23 + c] = x;
+let x = x * band_scale;
+for b in 0..5 { let z = (x.clamp(0.0, 1.0) - 0.25 * b as f64) / bw; inp[BAND0 + 5 * c + b] = (-0.5 * z * z).exp(); }
+}
+}
+if p_ref.ow_dark_context { inp[28] = if ot.dark_seg { 1.0 } else { 0.0 }; }
+if p_ref.ow_age_input { inp[18] = (a.age / p_ref.ow_life_sec.max(1.0)).clamp(0.0, 1.0); }
+}
+}
+}
+}
+}
 // social inputs (brains with the social_cells stage): foragers seen eating within socialRange, each weighted by
 // (1 - distance / range) and by its direction: the left eye sees best at 60 degrees to the left, the right eye at 60
 // degrees to the right (cosine tuning; "left" is the side the "left" motor turns to)
@@ -1348,7 +1697,7 @@ inp[32] = (a.ang.cos() + 1.0) * 0.5;
 Some(SenseOut { inp, w_hit, w_f, food, prey, mate })
 })
 .collect();
-prof_add(2, _pt); let _pt = std::time::Instant::now();
+prof_add(2, _pt); let _pt = crate::clock::Instant::now();
 // 4. Parallel brain ticks across all alive agents
 let p_ref = &self.p;
 let push_w = &self.push_weights;
@@ -1377,10 +1726,14 @@ let nxt = (st + 1) % patch_pm.len();
 (None, _) => true,
 _ => false,
 };
-run_brain_push(&mut a.net, &mut a.st, &mut a.tis, &mut a.rt, &a.inp, PlasticityCfg::from_body(&a.g.body), a.dopa, dt, p_ref, if use_push { Some(push_w.as_slice()) } else { None });
+let mut pcfg = PlasticityCfg::from_body(&a.g.body);
+// batch rq4 (learnFreezeAt): weights frozen from this time on (rule-inference probes)
+if p_ref.learn_freeze_at > 0.0 && t_now >= p_ref.learn_freeze_at { pcfg.eta = 0.0; pcfg.eta_slow = 0.0; pcfg.eta_hebb = 0.0; }
+run_brain_push(&mut a.net, &mut a.st, &mut a.tis, &mut a.rt, &a.inp, pcfg, a.dopa, dt, p_ref, if use_push { Some(push_w.as_slice()) } else { None });
+if p_ref.rpe_fb_gain > 0.0 { value_trace(a, dt, p_ref.rpe_fb_tau); }
 }
 });
-prof_add(3, _pt); let _pt = std::time::Instant::now();
+prof_add(3, _pt); let _pt = crate::clock::Instant::now();
 // 5. Sequential physics, feeding, combat, mating, reproduction & death
 let mut newborns: Vec<Agent> = Vec::new();
 let mut births: Vec<Birth> = Vec::new();
@@ -1391,7 +1744,7 @@ let Some(ref so) = sense_outs[idx] else { continue; };
 let pred = self.agents[idx].is_pred();
 let sb = if pred { body_p } else { body_f };
 let mut fwd = self.agents[idx].rt.motor_out(0);
-let turn = self.agents[idx].rt.motor_out(1);
+let mut turn = self.agents[idx].rt.motor_out(1);
 let mut eat = self.agents[idx].rt.motor_out(2);
 if self.p.track_states > 0 && !self.p.track_policy.is_empty() && !pred {
 // scripted reference policies (no brain): what a strategy without the tested capacity earns, and an upper bound
@@ -1406,7 +1759,37 @@ let (f, e, want) = match (self.p.track_policy.as_str(), here) {
 Some(StaticRef::Tree(ti)) if ti < self.patch_p.len() => if self.patch_p[ti] >= self.p.track_policy_theta { (0.0, 1.0, true) } else { (1.0, 0.0, true) },
 _ => (1.0, 0.0, false),
 },
-("learn1", Some(ti)) | ("infer", Some(ti)) => {
+// reflex: tour, but leave a tree right after an immediately toxic meal there; no memory beyond the current tree
+("reflex", Some(ti)) => {
+let bad = self.track_last_bad.get(&a.id) == Some(&ti);
+if !bad && self.trees[ti].fruit >= 1.0 { (0.0, 1.0, true) } else { (1.0, 0.0, !bad) }
+}
+("reflex", None) | ("odreflex", None) | ("odlearn", None) | ("odideal", None) => { self.track_last_bad.remove(&self.agents[idx].id); (1.0, 0.0, false) }
+// batch rq3 scripted rows (odPools): leave a tree right after a toxic meal there; "odideal" knows which trees are toxic,
+// "odreflex" eats if w . odour + bias > 0, "odlearn" eats if sum of y exp(-d^2 / 2 width^2) over its meals > -theta
+("odideal", Some(ti)) => {
+let bad = self.is_toxic(self.trees[ti].sp);
+if !bad && self.trees[ti].fruit >= 1.0 { (0.0, 1.0, true) } else { (1.0, 0.0, !bad) }
+}
+("odreflex", Some(ti)) | ("odlearn", Some(ti)) => {
+let left = self.track_last_bad.get(&a.id) == Some(&ti);
+let o = self.od.get(ti).cloned().unwrap_or_default();
+let want = if self.p.track_policy == "odreflex" {
+let w = &self.p.track_policy_w;
+let mut v = w.last().copied().unwrap_or(0.0);
+for (i, x) in o.iter().enumerate() { v += w.get(i).copied().unwrap_or(0.0) * x; }
+v > 0.0
+} else {
+let wd = self.p.track_policy_width.max(1e-3);
+let s: f64 = self.od_mem.get(&a.id).map(|m| m.iter().map(|(mo, y)| {
+let d2: f64 = mo.iter().zip(o.iter()).map(|(p, q)| (p - q) * (p - q)).sum();
+y * (-d2 / (2.0 * wd * wd)).exp()
+}).sum()).unwrap_or(0.0);
+s > -self.p.track_policy_theta
+};
+if !left && want && self.trees[ti].fruit >= 1.0 { (0.0, 1.0, true) } else { (1.0, 0.0, !left && want) }
+}
+("learn1", Some(ti)) | ("infer", Some(ti)) | ("ltrace", Some(ti)) | ("lrecent", Some(ti)) => {
 // learn1: one-shot aversion per species within the epoch (no model of the world); infer: also knows which two species
 // are coupled (not their sign): a toxic meal at one means the other is rich now, a rich meal at one means the other is toxic
 let sp = self.trees[ti].sp;
@@ -1466,12 +1849,208 @@ if let Some(z) = self.track_zone.get_mut(&ag.id) { z.5 = true; }
 }
 }
 }
-let bite = self.agents[idx].rt.motor_out(3);
+let mut bite = self.agents[idx].rt.motor_out(3);
+if let (Some(m), false) = (self.manual, pred) { fwd = m[0]; turn = m[1]; eat = m[2]; bite = m[3]; }
+let mut ow_handled = false;
+if self.p.ow_on && !pred {
+let ow_pol = self.p.track_policy.as_str();
+if ow_pol == "owreflex" || ow_pol == "owalwaysopen" || ow_pol == "owgreedy" || ow_pol == "oworacle" {
+let (f, e, b) = if ow_pol == "owalwaysopen" {
+    // Round-3 scripted reference: keep mouth continuously open both at trees and during transit.
+    (1.0, 1.0, 0.0)
+} else {
+let here_ow = self.trees.iter().position(|t| (t.x - self.agents[idx].x).abs() < self.agents[idx].r + t.r + 3.0);
+if let (Some(ti), Some(ref ow_st)) = (here_ow, &self.ow) {
+let tr = &ow_st.trees[ti];
+match ow_pol {
+"owreflex" => {
+    // Fix 3 (2026-12-21): honest memoryless reflex — does NOT know salient_od; eats visible non-silent trees only.
+    if !tr.silent { (1.0, 1.0, 0.0) } else { (1.0, 0.0, 0.0) }
+}
+"owgreedy" => {
+if !tr.silent && !tr.is_salient_poison && !tr.is_signpost && !tr.noisy_tv {
+if tr.is_trap { (1.0, 0.0, 1.0) } else { (1.0, 1.0, 0.0) }
+} else { (1.0, 0.0, 0.0) }
+}
+"oworacle" => {
+if tr.is_signpost {
+let done = ow_st.signpost_done.get(&self.agents[idx].id).copied().unwrap_or(false);
+if done { (1.0, 0.0, 0.0) } else { (0.0, 0.0, 0.0) }
+} else if tr.noisy_tv || tr.is_salient_poison {
+(1.0, 0.0, 0.0)
+} else if tr.silent {
+if tr.pred_silent { (1.0, 1.0, 0.0) } else { (1.0, 0.0, 0.0) }
+} else if tr.is_trap {
+(1.0, 0.0, 0.0)
+} else {
+(1.0, 1.0, 0.0)
+}
+}
+_ => (1.0, 0.0, 0.0),
+}
+} else {
+(1.0, 0.0, 0.0)
+}
+};
+fwd = f; eat = e; bite = b;
+}
+ow_handled = true;
+let aid = self.agents[idx].id;
+let age = self.agents[idx].age;
+let ax_now = self.agents[idx].x;
+let ar_now = self.agents[idx].r;
+let here_ow = self.trees.iter().position(|t| (t.x - ax_now).abs() < ar_now + t.r + 3.0);
+let mouth_open = eat > 0.0;
+let mut lap_redrawn = false;
+let mut taste_busy = false;
+if let Some(ref mut ow_st) = self.ow {
+// Detect lap wrap -> redraw ring order so position never predicts silent trees (only for primary forager idx==0).
+if idx == 0 {
+if let Some(&lx) = ow_st.last_x.get(&aid) {
+if ax_now + 0.5 * self.p.w < lx {
+crate::ow::redraw_lap(ow_st, &self.p);
+lap_redrawn = true;
+}
+}
+}
+ow_st.last_x.insert(aid, ax_now);
+taste_busy = ow_st.taste_busy_until.get(&aid).copied().unwrap_or(0.0) > self.t + 1e-9;
+let prev_ti = ow_st.cur_tree.get(&aid).copied();
+if prev_ti != here_ow {
+if let Some(ti) = here_ow {
+crate::ow::on_enter(ow_st, aid, ti, self.t, mouth_open, age, self.p.ow_life_sec);
+} else {
+crate::ow::on_exit(ow_st, aid);
+}
+}
+let mut mod_for_cost = 0usize;
+if let Some(ti) = here_ow {
+if let Some(tr) = ow_st.trees.get(ti) { mod_for_cost = tr.mod_id.min(crate::ow::n_mods() - 1); }
+}
+// Continuous mouth-open energy cost.
+{
+let m = ow_st.metrics.entry(aid).or_insert_with(crate::ow::OwMetrics::new);
+m.total_ticks += 1;
+if mouth_open {
+m.mouth_open_ticks += 1;
+let dc = self.p.ow_mouth_cost * dt;
+self.agents[idx].food_e -= dc;
+m.total_energy -= dc;
+if mod_for_cost < m.mod_energy.len() { m.mod_energy[mod_for_cost] -= dc; }
+}
+}
+if let Some(ti) = here_ow {
+if ti < ow_st.trees.len() {
+let tr = ow_st.trees[ti].clone();
+let arr_t = ow_st.arr_t.get(&aid).copied().unwrap_or(self.t);
+let acted = ow_st.acted.get(&aid).copied().unwrap_or(false);
+let tasted = ow_st.tasted.get(&aid).copied().unwrap_or(false);
+let sp_done = ow_st.signpost_done.get(&aid).copied().unwrap_or(false);
+let mid = tr.mod_id.min(crate::ow::n_mods() - 1);
+if tr.is_signpost {
+if fwd < self.p.track_stop {
+let d = ow_st.dwell_t.entry(aid).or_insert(0.0);
+*d += dt;
+if !sp_done && *d >= self.p.ow_signpost_dwell {
+ow_st.signpost_done.insert(aid, true);
+ow_st.revealed_segs.entry(aid).or_default().insert(tr.seg_id, tr.signpost_val);
+}
+}
+} else if tr.noisy_tv {
+if fwd < self.p.track_stop {
+let d = ow_st.dwell_t.entry(aid).or_insert(0.0);
+*d += dt;
+}
+} else if !taste_busy && bite > 0.0 && !tasted && !acted {
+// Fix 2 (2026-12-21): real tasting cost (energy + pause time + fraction of trap harm; NO free +food bonus).
+let tf = self.p.ow_taste_frac.clamp(0.0, 1.0);
+let delta = -self.p.ow_taste_cost - if tr.is_trap { tr.harm * tf } else { 0.0 };
+let a = &mut self.agents[idx];
+a.food_e += delta;
+a.energy = (a.energy + delta).min(self.p.max_energy);
+if tr.is_trap {
+a.dopa -= (tr.harm / 25.0).max(1.0);
+a.bad = 1.0;
+} else {
+a.dopa += (tr.energy / 25.0).max(0.5);
+a.good = 1.0;
+}
+ow_st.tasted.insert(aid, true);
+if self.p.ow_taste_time > 0.0 {
+ow_st.taste_busy_until.insert(aid, self.t + self.p.ow_taste_time);
+taste_busy = true;
+}
+let prior_seen = ow_st.seen_sp.get(&aid).and_then(|mp| mp.get(&tr.species_key)).copied().unwrap_or(0);
+let m = ow_st.metrics.entry(aid).or_insert_with(crate::ow::OwMetrics::new);
+m.taste_count += 1;
+m.total_energy += delta;
+if mid < m.mod_energy.len() { m.mod_energy[mid] += delta; }
+if tr.is_novel { m.novel_taste += 1; } else if tr.is_known_sp { m.known_taste += 1; }
+if prior_seen > 1 { m.repeat_sp_taste += 1; }
+if age < 0.5 * self.p.ow_life_sec.max(1.0) { m.early_taste += 1; } else { m.late_taste += 1; }
+} else if !taste_busy && mouth_open && !acted {
+// Fix 1 (2026-12-21): non-silent trees wait `ow_bite_delay` after arrival so smell can close mouth before harm;
+// silent trees keep strict `fleeting_w` anticipation window.
+let can_bite_now = if tr.silent {
+self.t - arr_t <= tr.fleeting_w + 1e-9
+} else {
+self.t - arr_t >= self.p.ow_bite_delay - 1e-9
+};
+if can_bite_now {
+if tr.is_trap {
+let delta = -tr.harm;
+let a = &mut self.agents[idx];
+a.food_e += delta;
+a.energy += delta;
+a.dopa -= (tr.harm / 25.0).max(2.0);
+a.bad = 1.0;
+a.poisoned += 1;
+self.toxic_meals += 1;
+let m = ow_st.metrics.entry(aid).or_insert_with(crate::ow::OwMetrics::new);
+m.total_energy += delta;
+if mid < m.mod_energy.len() { m.mod_energy[mid] += delta; }
+m.traps_hit += 1;
+if tr.is_salient_poison { m.salient_hit += 1; }
+ow_st.acted.insert(aid, true);
+} else if tr.energy > 0.0 {
+let delta = tr.energy;
+let a = &mut self.agents[idx];
+a.food_e += delta;
+a.energy = (a.energy + delta).min(self.p.max_energy);
+a.dopa += (tr.energy / 25.0).max(1.0);
+a.good = 1.0;
+a.eaten += 1;
+self.meals += 1;
+let m = ow_st.metrics.entry(aid).or_insert_with(crate::ow::OwMetrics::new);
+m.total_energy += delta;
+if mid < m.mod_energy.len() { m.mod_energy[mid] += delta; }
+m.food_eaten += 1;
+if tr.silent {
+if tr.pred_silent { m.silent_caught_pred += 1; }
+if tr.rand_silent { m.silent_caught_rand += 1; }
+}
+ow_st.acted.insert(aid, true);
+}
+}
+}
+}
+}
+}
+if taste_busy { fwd = 0.0; }
+if lap_redrawn {
+if let Some(ref ow_st) = self.ow {
+self.od = ow_st.trees.iter().map(|t| vec![t.od[0], t.od[1], t.od[2], 0.0, 0.0, 0.0]).collect();
+}
+}
+}
+let ow2_handled = self.ow2.is_some();
+if ow2_handled { self.ow2_act(idx, &mut fwd, &mut turn, &mut eat, bite, dt); }
 let repro = self.agents[idx].rt.motor_out(4);
 let want_mate = self.agents[idx].rt.motor_out(5);
 let spikes = self.agents[idx].rt.spikes;
 let a = &mut self.agents[idx];
 a.last_fwd = fwd;
+a.last_eat = eat;
 let track = self.p.track_states > 0;
 if track {
 // 1D track: forward only, on the middle line, around the ring
@@ -1485,18 +2064,48 @@ let sp = (if fwd > 0.0 { fwd } else { fwd * 0.4 })
 * self.p.max_speed * sb.speed * (8.0 / sb.size).powf(0.3);
 a.x += a.ang.cos() * sp * dt;
 a.y += a.ang.sin() * sp * dt;
+if ow2_handled { a.x = a.x.rem_euclid(self.p.w); a.y = a.y.rem_euclid(self.p.h); }
 }
 let mut cost = self.p.metab * (if pred { self.p.pred_metab } else { 1.0 }) * (sb.size / 8.0).powi(2)
 + self.p.move_cost * fwd.clamp(-1.0, 1.0).abs() * sb.speed * sb.speed
 + self.p.brain_upkeep
 + self.p.syn_cost * (a.net.e as f64)
 + self.p.cell_cost * (a.net.n_dev as f64)
-+ if self.p.plast_cost != 0.0 { self.p.plast_cost * a.g.body.eta.max(0.0) * (a.net.plastic.len() as f64) } else { 0.0 };
++ if self.p.plast_cost != 0.0 { self.p.plast_cost * a.g.body.eta.max(0.0) * (a.net.plastic.len() as f64) } else { 0.0 }
++ if ow_handled && eat > 0.0 { self.p.ow_mouth_cost } else { 0.0 };
+let mut drain_started = false;
 if !a.pending.is_empty() && self.t >= a.pending[0].0 {
 let q = a.pending.remove(0);
+drain_started = true;
+if self.p.harm_drain_tau > 0.0 {
+a.drains.push(q.1);
+} else {
 a.energy += q.1;
-a.dopa -= 2.0;
-a.bad = 1.0;
+if self.p.homeo_da_gain <= 0.0 { a.dopa -= if self.p.punish_by_harm { q.1.abs() / 25.0 } else { 2.0 }; }
+if !self.p.no_bad_taste { a.bad = 1.0; }
+}
+}
+// batch dh1: running drains (continuous, decaying) and the interoceptive malaise signal they cause
+if !a.drains.is_empty() {
+let f = 1.0 - (-dt / self.p.harm_drain_tau.max(1e-3)).exp();
+let mut lost = 0.0;
+for d in a.drains.iter_mut() { let x = *d * f; *d -= x; lost += x; }
+a.drains.retain(|d| d.abs() > 0.01);
+a.energy += lost;
+if self.p.homeo_da_gain > 0.0 { a.dopa += self.p.homeo_da_gain * lost; }
+}
+// batch dh1 scripted learners, told when a delayed harm starts (as the malaise signal would): "ltrace" blames the
+// species eaten one delay (ruleDelay) before it, within trackPolicyTheta s (0 = 0.5 s: the exact meal); "lrecent" blames the species of the last meal (the
+// delay40 trap: a broad, recent credit). Both avoid the blamed species for the rest of the rule epoch.
+if drain_started && (self.p.track_policy == "ltrace" || self.p.track_policy == "lrecent") {
+let ep = self.rule.as_ref().map(|r| r.epoch).unwrap_or(0);
+let hist = self.track_hist.get(&a.id).cloned().unwrap_or_default();
+let m = self.track_mem.entry(a.id).or_insert((ep, [0; 3]));
+if m.0 != ep { *m = (ep, [0; 3]); }
+if self.p.track_policy == "ltrace" {
+let win = if self.p.track_policy_theta > 0.0 { self.p.track_policy_theta } else { 0.5 };
+for &(tm, sp) in hist.iter() { if sp < 3 && (self.t - self.p.rule_delay - tm).abs() <= win { m.1[sp] = -1; } }
+} else if let Some(&(_, sp)) = hist.last() { if sp < 3 { m.1[sp] = -1; } }
 }
 let drop_seed = if !a.gut.is_empty() && self.t >= a.gut[0].0 {
 let q = a.gut.remove(0);
@@ -1516,12 +2125,12 @@ if let Some((sp_i, gx, gy, own)) = drop_seed {
 if self.plant_seed(sp_i, gx, gy, own) { self.carried += 1; }
 }
 // Eating (on the 1D track only when nearly stopped)
-if eat > 0.0 && self.agents[idx].eat_cd <= 0.0 && (self.p.track_states == 0 || fwd < self.p.track_stop) {
+if !ow_handled && !ow2_handled && eat > 0.0 && self.agents[idx].eat_cd <= 0.0 && (self.p.track_states == 0 || fwd < self.p.track_stop) {
 if let Some(fref) = so.food {
 let mut e = 0.0;
 let mut bad = false;
 let mut carried_seed = None;
-let mut delay = self.p.toxic_delay;
+let mut delay = if !self.p.od_pools.is_empty() && self.p.od_harm_delay > 0.0 { self.p.od_harm_delay } else { self.p.toxic_delay };
 let mut sweet = 0.0f64;
 let mut patch_try = false;
 match fref {
@@ -1569,6 +2178,22 @@ bad = true;
 e = en;
 if rich { self.rich_meals += 1; }
 }
+if self.meal_log_on {
+let (id, lin) = (self.agents[idx].id, self.agents[idx].lineage);
+let tsp = self.toxic_sp.map(|v| v as i64).unwrap_or(-1);
+self.meal_log.push(MealEvent { t: self.t, agent: id, lineage: lin, sp: sp_i, toxic: bad, toxic_sp: tsp });
+}
+if !self.p.od_pools.is_empty() && ti < self.od.len() {
+// batch rq3: per-tree meals and toxic meals given (plant fitness), and the scripted rows' memory
+if bad { self.od_tox[ti] += 1; } else { self.od_meals[ti] += 1; }
+if let Some(c) = self.odph.cur { let sp = self.trees[ti].sp; if c < self.odph.stat.len() && sp < self.odph.stat[c].len() { self.odph.stat[c][sp][2] += 1.0; } }
+if self.p.track_policy.starts_with("od") {
+let id = self.agents[idx].id;
+if bad { self.track_last_bad.insert(id, ti); }
+let o = self.od[ti].clone();
+self.od_mem.entry(id).or_default().push((o, if bad { -2.0 } else { 1.0 }));
+}
+}
 if !self.p.track_policy.is_empty() && sp_i < 3 {
 // what the scripted policies remember (only they read it); a delayed harm is not known at the meal
 let id = self.agents[idx].id;
@@ -1577,6 +2202,11 @@ let m = self.track_mem.entry(id).or_insert((ep, [0; 3]));
 if m.0 != ep { *m = (ep, [0; 3]); }
 let delayed = bad && delay > 0.0;
 m.1[sp_i] = if bad && !delayed { -1 } else if rich { 2 } else { 1 };
+if bad && !delayed { self.track_last_bad.insert(id, ti); }
+let h = self.track_hist.entry(id).or_default();
+h.push((self.t, sp_i));
+let t0 = self.t - 300.0;
+h.retain(|x| x.0 >= t0);
 }
 }
 }
@@ -1625,14 +2255,15 @@ a.good = 1.0;
 }
 } else {
 a.energy += e;
-a.dopa -= 2.0;
-a.bad = 1.0;
+a.dopa += -(if self.p.punish_by_harm { -e / 25.0 } else { 2.0 }) - self.p.rpe_fb_gain * a.val_tr;
+if !self.p.no_bad_taste { a.bad = 1.0; }
 }
 } else {
 let need = if self.p.reward_by_need { 2.0 * (1.0 - a.energy / self.p.max_energy).clamp(0.0, 1.0) } else { 1.0 };
 a.energy = (a.energy + e).min(self.p.max_energy);
 let v = (if self.p.reward_by_energy { e / 25.0 } else { 1.0 }) * need;
-a.dopa += rpe_signal(a, v, self.p.reward_rpe);
+let fb = self.p.rpe_fb_gain;
+a.dopa += if fb > 0.0 { v - fb * a.val_tr } else { rpe_signal(a, v, self.p.reward_rpe) };
 a.good = 1.0;
 a.eaten += 1;
 }
@@ -1751,11 +2382,12 @@ if let Some(l) = self.lineages.get_mut(&child.lineage) { l.max_gen = l.max_gen.m
 newborns.push(child);
 }
 self.agents.extend(newborns);
-prof_add(4, _pt); let _pt = std::time::Instant::now();
+prof_add(4, _pt); let _pt = crate::clock::Instant::now();
 // 6. Collisions
 let n_all = self.agents.len();
 for i in 0..n_all {
 if self.agents[i].dead { continue; }
+if self.ow2.is_some() { continue; } // ow2: a torus without walls; the animal walks under the trees
 if self.p.track_states > 0 { continue; } // 1D track: the animal passes through the states; the ring has no walls
 let mut ax = self.agents[i].x;
 let mut ay = self.agents[i].y;
@@ -1799,7 +2431,7 @@ self.agents[i].y = ay;
 if bumped { self.agents[i].bump = 1.0; }
 }
 if self.p.track_states > 0 { self.track_visits(); }
-prof_add(6, _pt); let _pt = std::time::Instant::now();
+prof_add(6, _pt); let _pt = crate::clock::Instant::now();
 // Clean dead agents and pellets
 self.agents.retain(|a| !a.dead);
 self.pellets.retain(|p| !p.dead);
@@ -1848,7 +2480,7 @@ self.spawn_at_floor(&g, x, y, lid, true, 0);
 self.reseeds += 1;
 }
 }
-prof_add(7, _pt); let _pt = std::time::Instant::now();
+prof_add(7, _pt); let _pt = crate::clock::Instant::now();
 // 8. Sample statistics every 2 seconds
 if (self.t / 2.0).floor() != ((self.t - dt) / 2.0).floor() {
 self.sample();
@@ -1923,7 +2555,7 @@ pub struct PreparedAgent { pub g: Genome, pub x: f64, pub y: f64, pub lineage: u
 /// Grows the brain of a prepared agent. It draws nothing from the world's random stream, so births can grow in parallel.
 pub fn grow_agent(pa: PreparedAgent, p: &Params) -> Agent {
 let PreparedAgent { g, x, y, lineage, energy, ds, ang, clock_ph, id } = pa;
-let _pd = std::time::Instant::now();
+let _pd = crate::clock::Instant::now();
 // as in the HTML game: a genome whose development fails gets a blank brain (which then fails the floor: stillborn)
 let tis = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| develop(&g, ds, p))) {
 Ok(t) => t,
@@ -1942,7 +2574,7 @@ y: y.clamp(0.0, p.h),
 ang, r, energy, age: 0.0, gen: 0, lineage, parent: 0, parent2: 0,
 eat_cd: 0.0, mate_cd: 0.0, kills: 0, good: 0.0, bad: 0.0, bump: 0.0, dopa: 0.0,
 kids: 0, eaten: 0, poisoned: 0, tries: 0, visit_count: 0, visit_t_in: 0.0, visit_meals_in: 0, visit_tries_in: 0, visit_force_mode: 0, visit_force_chg: false, prev_visit_forced: false, frozen: false, immortal: false, dead: false,
-clock_ph, last_fwd: 0.0, meal_t: Vec::new(), sp_meals: Vec::new(), food_e: 0.0, rich_meals: 0, meal_avg: 0.0, pending: Vec::new(), gut: Vec::new(),
+clock_ph, last_fwd: 0.0, last_eat: 0.0, hz_time: 0.0, val_tr: 0.0, vpost: Vec::new(), meal_t: Vec::new(), sp_meals: Vec::new(), food_e: 0.0, rich_meals: 0, meal_avg: 0.0, pending: Vec::new(), drains: Vec::new(), gut: Vec::new(),
 inp: [0.0; NIN], w_hit: [0.0; 4], w_f: [0; 4],
 g, dev_seed: ds, tis, w0tis, cx, net, st, rt: BrainRuntime::default(),
 }
@@ -2100,6 +2732,25 @@ let blind = &w.agents[1].inp;
 assert_eq!((blind[SEE0], blind[SEE0 + 1]), (0.0, 0.0), "brains without the stage get no social input");
 }
 }
+}
+
+/// batch rq4 (rpeFbGain): update the filtered value estimate, mean rate (Hz) of the D1-like minus the D2-like postsynaptic
+/// cells of plastic synapses (the learned output neurons; their D2 sign from development)
+fn value_trace(a: &mut Agent, dt: f64, tau: f64) {
+    if a.vpost.is_empty() {
+        let mut seen = std::collections::BTreeMap::new();
+        for &k in &a.net.plastic { let po = a.net.col[k]; seen.insert(po, a.net.dsg.get(po).copied().unwrap_or(1.0)); }
+        a.vpost = seen.into_iter().collect();
+        if a.vpost.is_empty() { a.vpost.push((usize::MAX, 0.0)); }
+    }
+    let (mut sp, mut np, mut sn, mut nn) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+    for &(c, s) in &a.vpost {
+        if c == usize::MAX { continue; }
+        let r = a.st.cnt.get(c).copied().unwrap_or(0) as f64 / dt;
+        if s >= 0.0 { sp += r; np += 1.0; } else { sn += r; nn += 1.0; }
+    }
+    let v = sp / np.max(1.0) - sn / nn.max(1.0);
+    a.val_tr += (v - a.val_tr) * (1.0 - (-dt / tau.max(1e-3)).exp());
 }
 
 /// The signal of a good meal of value `v`: `v` itself, or with rewardRpe > 0 `v` minus the running mean of past values

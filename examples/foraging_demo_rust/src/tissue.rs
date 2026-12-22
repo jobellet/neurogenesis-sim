@@ -54,6 +54,9 @@ pub d: Vec<u8>,
 pub plastic: Vec<u8>,
 pub rc: Vec<i8>,
 pub node: Vec<i32>,
+/// batch rq4 (2026-12-19): 1 = the synapse targets the postsynaptic cell's apical (tuft) compartment
+#[allow(dead_code)]
+pub ap: Vec<u8>,
 }
 #[derive(Clone, Debug, Default)]
 pub struct ArborNodes {
@@ -103,6 +106,44 @@ pub ib: Vec<i16>,
 pub ad_i: Vec<i16>,
 pub ad_s: Vec<u8>,
 pub thr_t: Vec<f64>,
+/// batch rq4 (2026-12-19): sign of the reward signal in this cell's input learning: +1 (D1-like, default), -1 (D2-like:
+/// a negative signal strengthens active inputs, a positive one weakens them)
+pub dsg: Vec<i8>,
+/// batch rq4 (2026-12-19): release probability U of short-term depression at this cell's input synapses (0 = none)
+pub stdu: Vec<f32>,
+/// batch rq4 (2026-12-19): learning compartment of this cell's plastic input synapses (mushroom-body-like compartments):
+/// eligibility window (s; 0 = the world's eligTau), learning-rate multiplier, ingestion gate (1: eligibility only while the
+/// eat command is on, an efference copy of eating), relaxation towards the birth weight (s; 0 = the world's plastTau)
+pub cmp_tau: Vec<f32>,
+pub cmp_eta: Vec<f32>,
+pub cmp_gate: Vec<u8>,
+pub cmp_relax: Vec<f32>,
+/// 1: the input synapses of this cell may also potentiate under ltdOnly (bidirectional compartment)
+pub cmp_bidir: Vec<u8>,
+/// habituation rate of this cell's plastic inputs (dopamine-independent depression by presynaptic activity; 0 = none) and
+/// novelty readout flag (the mean rate of flagged cells is the novelty signal for cmp_gate 2)
+pub cmp_hab: Vec<f32>,
+pub cmp_nov: Vec<u8>,
+/// surprise-readout flag: the mean rate of flagged cells drives active forgetting (octopamine / noradrenaline-like reset)
+pub cmp_surp: Vec<u8>,
+/// batch rq4 (2026-12-19): two-compartment cell (L5-pyramidal-like BAC firing in integer LIF): apical plateau threshold
+/// (0 = no apical compartment), apical leak shift, forward coupling shift (soma gets apical >> shift), back-propagation
+/// window (ticks after a somatic spike during which the plateau threshold applies), plateau (burst) length (ticks) and
+/// burst drive (added to the soma's synaptic current each burst tick)
+pub ap_thr: Vec<i32>,
+pub ap_leak: Vec<u8>,
+pub ap_cpl: Vec<u8>,
+pub ap_win: Vec<u8>,
+pub ap_len: Vec<u8>,
+pub ap_drive: Vec<i32>,
+/// batch rq4 (2026-12-19): slow NMDA-like integration: gain (0 = off; current = gain x pool >> 8), pool decay shift
+/// (per tick), and the membrane level above which the Mg2+ unblock boosts the current by 1.5x
+pub nmda_g: Vec<i32>,
+pub nmda_k: Vec<u8>,
+pub nmda_vmg: Vec<i32>,
+/// batch rq5 (2026-12-20): 1 = this cell's plastic input synapses from other internal cells learn by the unsupervised
+/// Hebbian (trace x current) rule instead of the dopamine rule; when no cell is flagged, all internal synapses follow eta_hebb as before
+pub cmp_hebb: Vec<u8>,
 pub expr: Vec<Vec<f64>>,
 pub rec: Vec<[f64; RECEPTORS.len()]>,
 pub syn: Synapses,
@@ -113,6 +154,12 @@ pub expand_n: Option<usize>,
 pub comp_init: bool,
 pub last_a: Option<Vec<Vec<f64>>>,
 pub last_b: Option<Vec<Vec<f64>>>,
+/// the genome's da_space gene, if any (batch da1): compile_net uses it instead of the world's daSpace
+pub da_space: Option<f64>,
+/// the genome's da2 genes, if any: receptor gains and the dopamine-cell cut-off read by conditions as `da_cut`
+pub da_rec_out: Option<f64>,
+pub da_rec_hid: Option<f64>,
+pub da_cut: Option<f64>,
 }
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BrainStats {
@@ -193,11 +240,11 @@ bd: Vec::new(), gen: Vec::new(), cyc: Vec::new(), birth: Vec::new(),
 btime: Vec::new(), parent: Vec::new(), clone: Vec::new(), alive: Vec::new(),
 tx: Vec::new(), ecl: Vec::new(), budget: Vec::new(), rest: Vec::new(),
 bw: Vec::new(), nm: Vec::new(), ib: Vec::new(), ad_i: Vec::new(),
-ad_s: Vec::new(), thr_t: Vec::new(),
+ad_s: Vec::new(), thr_t: Vec::new(), dsg: Vec::new(), stdu: Vec::new(), cmp_tau: Vec::new(), cmp_eta: Vec::new(), cmp_gate: Vec::new(), cmp_relax: Vec::new(), cmp_bidir: Vec::new(), cmp_hab: Vec::new(), cmp_nov: Vec::new(), cmp_surp: Vec::new(), ap_thr: Vec::new(), ap_leak: Vec::new(), ap_cpl: Vec::new(), ap_win: Vec::new(), ap_len: Vec::new(), ap_drive: Vec::new(), nmda_g: Vec::new(), nmda_k: Vec::new(), nmda_vmg: Vec::new(), cmp_hebb: Vec::new(),
 expr: Vec::new(), rec: Vec::new(),
 syn: Synapses::default(), nodes: ArborNodes::default(),
 fields: HashMap::new(), stage: 0.0, expand_n: None, comp_init: false,
-last_a: None, last_b: None,
+last_a: None, last_b: None, da_space: None, da_rec_out: None, da_rec_hid: None, da_cut: None,
 }
 }
 pub fn set_k(&mut self, k: usize) {
@@ -221,6 +268,9 @@ self.alive.push(1); self.tx.push(c.tx); self.ecl.push(-75.0);
 self.budget.push(c.budget); self.rest.push(0.0); self.bw.push(c.bw);
 self.nm.push(c.nm); self.ib.push(0); self.ad_i.push(0); self.ad_s.push(6);
 self.thr_t.push(0.0);
+self.dsg.push(1);
+self.stdu.push(0.0);
+self.cmp_tau.push(0.0); self.cmp_eta.push(1.0); self.cmp_gate.push(0); self.cmp_relax.push(0.0); self.cmp_bidir.push(0); self.cmp_hab.push(0.0); self.cmp_nov.push(0); self.cmp_surp.push(0); self.ap_thr.push(0); self.ap_leak.push(4); self.ap_cpl.push(6); self.ap_win.push(6); self.ap_len.push(9); self.ap_drive.push(0); self.nmda_g.push(0); self.nmda_k.push(6); self.nmda_vmg.push(0); self.cmp_hebb.push(0);
 let mut e = c.expr.unwrap_or_else(|| vec![0.0; self.k_expr]);
 e.resize(self.k_expr, 0.0);
 self.expr.push(e);
@@ -236,6 +286,7 @@ self.syn.d.push(d);
 self.syn.plastic.push(plastic);
 self.syn.rc.push(rc);
 self.syn.node.push(node);
+self.syn.ap.push(0);
 }
 pub fn keep_syn<F: FnMut(usize) -> bool>(&mut self, mut keep: F) {
 let len = self.syn.pre.len();
@@ -249,6 +300,7 @@ o.d.push(self.syn.d[k]);
 o.plastic.push(self.syn.plastic[k]);
 o.rc.push(self.syn.rc[k]);
 o.node.push(self.syn.node[k]);
+o.ap.push(self.syn.ap.get(k).copied().unwrap_or(0));
 }
 }
 self.syn = o;
@@ -280,7 +332,7 @@ filt!(self.ss); filt!(self.refr); filt!(self.mode); filt!(self.hz); filt!(self.b
 filt!(self.bd); filt!(self.gen); filt!(self.cyc); filt!(self.birth); filt!(self.btime);
 filt!(self.parent); filt!(self.clone); filt!(self.alive); filt!(self.tx); filt!(self.ecl);
 filt!(self.budget); filt!(self.rest); filt!(self.bw); filt!(self.nm); filt!(self.ib);
-filt!(self.ad_i); filt!(self.ad_s); filt!(self.thr_t); filt!(self.expr); filt!(self.rec);
+filt!(self.ad_i); filt!(self.ad_s); filt!(self.thr_t); filt!(self.dsg); filt!(self.stdu); filt!(self.cmp_tau); filt!(self.cmp_eta); filt!(self.cmp_gate); filt!(self.cmp_relax); filt!(self.cmp_bidir); filt!(self.cmp_hab); filt!(self.cmp_nov); filt!(self.cmp_surp); filt!(self.ap_thr); filt!(self.ap_leak); filt!(self.ap_cpl); filt!(self.ap_win); filt!(self.ap_len); filt!(self.ap_drive); filt!(self.nmda_g); filt!(self.nmda_k); filt!(self.nmda_vmg); filt!(self.cmp_hebb); filt!(self.expr); filt!(self.rec);
 for p in &mut self.parent {
 *p = if *p >= 0 { map[*p as usize] } else { -1 };
 }

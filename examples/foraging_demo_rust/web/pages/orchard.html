@@ -1,0 +1,58 @@
+<title>Endless orchard</title>
+<meta name="description" content="A playable 2-D orchard whose hidden rules are nested without end. Steer a small whiskered forager yourself, or watch scripted learners and a grown spiking brain. Each rule found opens a better-paid one. A foraging game and a test world for learning.">
+<header class="band top"><div class="in">
+<h1>Every rule you find leads to a better one</h1>
+<p>Trees show their smell as a colour. Which smells are food, and where ripe fruit hides, is drawn again for each orchard, so nobody can know it at birth.</p>
+<div class="bar">
+<label for="who">Who walks<select id="who">
+<option value="hand">You</option>
+<option value="model" selected>Learner that infers rules</option>
+<option value="rote">Learner that remembers steps</option>
+<option value="taste">No memory, tastes each tree</option>
+<option value="know3">Told rules 1 to 3</option>
+<option value="know8">Told rules 1 to 8</option>
+<option value="brain">Grown brain, learning on</option>
+<option value="brainoff">Grown brain, learning off</option></select></label>
+<label for="speed">Speed<select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="16">16×</option><option value="60">60×</option></select></label>
+<button id="play" class="go" type="button">Pause</button>
+<button id="again" type="button">New orchard</button>
+<button id="reveal" type="button" aria-pressed="false">Show hidden rules</button>
+</div>
+<div class="stage">
+<div class="view" id="view" style="height:min(66vh,620px);min-height:380px"><canvas id="cv" role="img" aria-label="The orchard seen from above, with the animal in the middle"></canvas>
+<div class="over" id="over" hidden></div>
+<div class="pads" id="pads" hidden><button id="taste" type="button">Taste</button><button id="mouth" type="button">Mouth</button></div></div>
+<div class="panel">
+<div><div class="cap">Energy</div><div class="big" id="energy">0</div></div>
+<div class="row"><span>Time</span><span id="time">0:00</span></div>
+<div class="row"><span>At the nose</span><span id="nose">nothing</span></div>
+<div class="row"><span>Ground</span><span id="ground">light</span></div>
+<div class="row"><span>Meals, traps</span><span id="meals">0, 0</span></div>
+<div class="row"><span>Hidden fruits in a row</span><span id="run">0, best 0</span></div>
+<div id="steps"><div class="cap" style="margin-bottom:6px">Hidden fruits caught, of steps tried, by the rule that decides the step</div></div>
+<div id="brainbox" hidden><canvas id="brain" style="width:100%;height:170px;display:block;border-radius:8px" role="img" aria-label="Cells of the grown brain, lit when they spike"></canvas><div class="cap" id="braincap"></div></div>
+<p class="cap" id="hint" style="margin:0"></p>
+</div></div>
+</div></header>
+<main>
+<section class="band"><div class="in">
+<h2>Each rule needs the one before it, and pays more</h2>
+<p>The bars show the mean energy of one ten-minute life for an animal that is told the rules down to that depth. The turn rule never ends: only the length of the life limits how deep it pays to go.</p>
+<ol class="lad" id="lad"></ol>
+</div></section>
+<section class="band" style="background:var(--card)"><div class="in">
+<h2>This orchard, ten minutes</h2>
+<p>All animals start at the same place in the same orchard. The two learners know nothing at the start. The orchard that opens first was picked from 200 because both learners earn about the median there; “New orchard” draws any.</p>
+<div class="chart" id="chart"></div>
+<details><summary>Mean of <span id="nlives"></span> orchards, as a table</summary><div class="scroll"><table id="table"></table></div></details>
+</div></section>
+<section class="band"><div class="in two">
+<div><h2>How to play</h2>
+<p>Choose “You”. Steer with <kbd>←</kbd> <kbd>→</kbd>, walk with <kbd>↑</kbd>, open the mouth with <kbd>Space</kbd>, taste with <kbd>T</kbd>. On a phone, press the orchard where you want to go and use the two buttons.</p>
+<p>A grey tree has no smell. It is bitter, unless a hidden fruit is there. To catch a hidden fruit, arrive with the mouth already open: it is gone after a tenth of a second.</p>
+<p>In fog, stand still at the signpost for half a second to read it.</p></div>
+<div><h2>What the grown brain can do here</h2>
+<p>Its 700 or so spiking cells grow from genes and learn with local rules. It was designed by hand, evolved in the <a href="whisker_treadmill_1d.html">one-dimensional ring</a>, and has never been selected here. Six wiring genes were added by hand so that smell and touch on one side turn it to that side.</p>
+<p id="brainres"></p></div>
+</div></section>
+</main>

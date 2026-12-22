@@ -1,3 +1,4 @@
+use crate::jsmath::JsMath;
 use crate::params::{Params, IN_LABELS, OUT_LABELS, RECEPTORS, TAG_K, TRANSMITTERS};
 use crate::rng::Mulberry32;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,19 @@ pub eta_hebb: f64,
 pub wm_tau: f64,
 #[serde(default)]
 pub wm_gain: f64,
+/// how far the dopamine cells' signal spreads (tissue units); absent = the world's `daSpace` (batch da1, 2026-12-16)
+#[serde(default, skip_serializing_if = "Option::is_none")]
+pub da_space: Option<f64>,
+/// receptor gain of the cells that receive dopamine, for output (role 2) and other cells: near = min(1, gain * da_near);
+/// absent = the old rule (batch da2, 2026-12-16)
+#[serde(default, skip_serializing_if = "Option::is_none")]
+pub da_rec_out: Option<f64>,
+#[serde(default, skip_serializing_if = "Option::is_none")]
+pub da_rec_hid: Option<f64>,
+/// value of the variable `da_cut` in development conditions (absent = 0.25): which region-5 cells become dopamine cells
+/// in genomes whose conditions read it (batch da2)
+#[serde(default, skip_serializing_if = "Option::is_none")]
+pub da_cut: Option<f64>,
 }
 impl Default for BodyGene {
 fn default() -> Self {
@@ -31,6 +45,10 @@ eta_slow: 0.0,
 eta_hebb: 0.0,
 wm_tau: 0.0,
 wm_gain: 0.0,
+da_space: None,
+da_rec_out: None,
+da_rec_hid: None,
+da_cut: None,
 }
 }
 }
@@ -61,6 +79,10 @@ pub eta_slow: f64,
 pub eta_hebb: f64,
 pub wm_tau: f64,
 pub wm_gain: f64,
+pub da_space: Option<f64>,
+pub da_rec_out: Option<f64>,
+pub da_rec_hid: Option<f64>,
+pub da_cut: Option<f64>,
 pub entries: Vec<(String, Vec<(String, f64, f64)>)>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -214,6 +236,10 @@ DistCache {
     eta_hebb: g.body.eta_hebb,
     wm_tau: g.body.wm_tau,
     wm_gain: g.body.wm_gain,
+    da_space: g.body.da_space,
+    da_rec_out: g.body.da_rec_out,
+    da_rec_hid: g.body.da_rec_hid,
+    da_cut: g.body.da_cut,
     entries,
 }
 }
@@ -268,11 +294,21 @@ j += 1;
 }
 d += ((a.len() - i) + (b.len() - j)) as f64;
 let n = 1usize.max(a.len()).max(b.len()) as f64;
-(d / n) * 2.0 + (c1.eta - c2.eta).abs()
+let base = (d / n) * 2.0 + (c1.eta - c2.eta).abs()
     + (c1.eta_slow - c2.eta_slow).abs()
     + (c1.eta_hebb - c2.eta_hebb).abs()
     + ((c1.wm_tau - c2.wm_tau).abs() / 20.0)
-    + (c1.wm_gain - c2.wm_gain).abs()
+    + (c1.wm_gain - c2.wm_gain).abs();
+// da_space (batch da1): a term only when both genomes carry the gene, so old genomes keep their exact distances
+let mut d = match (c1.da_space, c2.da_space) {
+    (Some(a), Some(b)) => base + (a.max(1e-6).jln() - b.max(1e-6).jln()).abs() / 4.0,
+    _ => base,
+};
+// batch da2: one term per new gene, only when both genomes carry it
+if let (Some(a), Some(b)) = (c1.da_rec_out, c2.da_rec_out) { d += (a.max(1e-6).jln() - b.max(1e-6).jln()).abs() / 4.0; }
+if let (Some(a), Some(b)) = (c1.da_rec_hid, c2.da_rec_hid) { d += (a.max(1e-6).jln() - b.max(1e-6).jln()).abs() / 4.0; }
+if let (Some(a), Some(b)) = (c1.da_cut, c2.da_cut) { d += (a - b).abs(); }
+d
 }
 // ---------- Mutation ----------
 fn mutate_value_genes(v: &mut Value, m: f64, p: &Params, rng: &mut Mulberry32) {
@@ -471,6 +507,23 @@ let cur = g.dev.schedule[k].on.unwrap_or(true);
 g.dev.schedule[k].on = Some(!cur);
 }
 }
+if p.mut_dup_module > 0.0 && rng.next_f64() < p.mut_dup_module * m {
+for e in g.dev.schedule.iter_mut() {
+if e.op == "lineage_grn" {
+let mut mods: Vec<crate::morpho::MorphoModule> = e.params.get("modules")
+    .and_then(|v| serde_json::from_value(v.clone()).ok())
+    .unwrap_or_else(|| vec![crate::morpho::MorphoModule::default_root()]);
+if !mods.is_empty() {
+    let k = rng.rint(mods.len());
+    let _ = crate::morpho::duplicate_module(&mut mods, k, rng);
+    if let Ok(val) = serde_json::to_value(&mods) {
+        e.params.insert("modules".into(), val);
+    }
+}
+break;
+}
+}
+}
 g.body.hue = (g.body.hue + rng.gauss() * 2.0 + 360.0) % 360.0;
 if rng.next_f64() < p.mut_eta * m {
 g.body.eta = (g.body.eta + rng.gauss() * 0.05).clamp(-1.0, 1.0);
@@ -487,6 +540,29 @@ g.body.wm_tau = (g.body.wm_tau + rng.gauss() * (0.1 * p.wm_max_tau)).clamp(0.0, 
 }
 if rng.next_f64() < p.mut_eta * m {
 g.body.wm_gain = (g.body.wm_gain + rng.gauss() * 0.08).clamp(0.0, 1.0);
+}
+}
+// da_space (batch da1): ln(da_space) += N(0, mutDaSpace), clamped to [0.02, 20]; no random draw for a genome without
+// the gene or when mutDaSpace = 0 (frozen arm), so old genomes mutate exactly as before
+if let Some(ds) = g.body.da_space {
+if p.mut_da_space > 0.0 && rng.next_f64() < p.mut_eta * m {
+g.body.da_space = Some((ds.max(1e-6).jln() + rng.gauss() * p.mut_da_space).jexp().clamp(0.02, 20.0));
+}
+}
+// batch da2: receptor gains (log scale) and the dopamine-cell cut-off (normal); no draw without the gene or when frozen
+if let Some(v) = g.body.da_rec_out {
+if p.mut_da_rec > 0.0 && rng.next_f64() < p.mut_eta * m {
+g.body.da_rec_out = Some((v.max(1e-6).jln() + rng.gauss() * p.mut_da_rec).jexp().clamp(0.05, 20.0));
+}
+}
+if let Some(v) = g.body.da_rec_hid {
+if p.mut_da_rec > 0.0 && rng.next_f64() < p.mut_eta * m {
+g.body.da_rec_hid = Some((v.max(1e-6).jln() + rng.gauss() * p.mut_da_rec).jexp().clamp(0.05, 20.0));
+}
+}
+if let Some(v) = g.body.da_cut {
+if p.mut_da_cut > 0.0 && rng.next_f64() < p.mut_eta * m {
+g.body.da_cut = Some((v + rng.gauss() * p.mut_da_cut).clamp(0.05, 0.6));
 }
 }
 g.body.eta = g.body.eta.max(p.floor_eta);
@@ -642,6 +718,18 @@ if p.wm_max_tau > 0.0 {
 if rng.next_f64() < 0.5 { body.wm_tau = gb.body.wm_tau; }
 if rng.next_f64() < 0.5 { body.wm_gain = gb.body.wm_gain; }
 }
+// da_space (batch da1): a child of a carrier always carries the gene; drawn (one random number) only when both parents carry it
+body.da_space = ga.body.da_space.or(gb.body.da_space);
+if ga.body.da_space.is_some() && gb.body.da_space.is_some() {
+if rng.next_f64() < 0.5 { body.da_space = gb.body.da_space; }
+}
+// batch da2: the same rule for the receptor gains and the cut-off
+body.da_rec_out = ga.body.da_rec_out.or(gb.body.da_rec_out);
+if ga.body.da_rec_out.is_some() && gb.body.da_rec_out.is_some() && rng.next_f64() < 0.5 { body.da_rec_out = gb.body.da_rec_out; }
+body.da_rec_hid = ga.body.da_rec_hid.or(gb.body.da_rec_hid);
+if ga.body.da_rec_hid.is_some() && gb.body.da_rec_hid.is_some() && rng.next_f64() < 0.5 { body.da_rec_hid = gb.body.da_rec_hid; }
+body.da_cut = ga.body.da_cut.or(gb.body.da_cut);
+if ga.body.da_cut.is_some() && gb.body.da_cut.is_some() && rng.next_f64() < 0.5 { body.da_cut = gb.body.da_cut; }
 let dh = ((gb.body.hue - ga.body.hue + 540.0) % 360.0) - 180.0;
 body.hue = (ga.body.hue + dh / 2.0 + 360.0) % 360.0;
 body.sex = rng.rint(2) as u8;

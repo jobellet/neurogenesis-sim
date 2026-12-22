@@ -47,6 +47,8 @@ pub dopa: f64,
 pub last_fwd: f64,
 pub poisoned: u32,
 pub pending: Vec<(f64, f64)>,
+#[serde(default)]
+pub drains: Vec<f64>,
 pub gut: Vec<(f64, usize, Option<TreeOverrides>)>,
 pub da_base: Option<f64>,
 pub ach_base: Option<f64>,
@@ -192,7 +194,7 @@ n_changed: a.changed_syn(),
 agents_extra.push(AgentRustState {
 clock_ph: a.clock_ph, eat_cd: a.eat_cd, good: a.good, bad: a.bad, bump: a.bump,
 dopa: a.dopa, last_fwd: a.last_fwd, poisoned: a.poisoned,
-pending: a.pending.clone(), gut: a.gut.clone(),
+pending: a.pending.clone(), drains: a.drains.clone(), gut: a.gut.clone(),
 da_base: a.rt.da_base, ach_base: a.rt.ach_base, ht_base: a.rt.ht_base,
 da: a.rt.da, ach: a.rt.ach, ht: a.rt.ht,
 net_state: a.st.clone(), net_thr: a.net.thr.clone(), net_w: a.net.w.clone(), mot: a.rt.mot, w_hit: a.w_hit, w_f: a.w_f,
@@ -304,6 +306,7 @@ a.dopa = ex.dopa;
 a.last_fwd = ex.last_fwd;
 a.poisoned = ex.poisoned;
 a.pending = ex.pending.clone();
+a.drains = ex.drains.clone();
 a.gut = ex.gut.clone();
 a.rt.da_base = ex.da_base;
 a.rt.ach_base = ex.ach_base;
