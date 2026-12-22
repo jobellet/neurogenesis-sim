@@ -13,6 +13,7 @@
   their slot, the kernel state is carried over and the kernel is compiled once within the reserved size.
 - Growth history of arbors (N6): `grow_arbors` option `record_growth`, `ArborStore.at_step`, `temporal_barcodes`,
   `temporal_barcode_distance` and the fit metric of that name.
+- Receptive fields (E2): `neurogenesis.analysis.receptive_fields` and the fit metric `receptive_field`.
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).

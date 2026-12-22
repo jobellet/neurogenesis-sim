@@ -490,8 +490,10 @@ field or fit can replace; values are about the cited species and ages, and resul
 - **Status:** done: `neurogenesis.fitting` (fitted values in `genome["__fit__"]`, metric registry, CMA-ES, multi-seed
   loss, `python -m neurogenesis fit`); J10 / N6 metrics registered (`reciprocity`, `degree_skewness`, `simplex_count`,
   `arbor`, `barcode_distance`); surrogate gradients of `lif_int` spikes with respect to weights and inputs
-  (`neurogenesis.spiking.surrogate.run_differentiable`: exact forward spikes, straight-through backward). Not done:
-  gradients through developmental stages, receptive-field metrics (add them as registered metrics).
+  (`neurogenesis.spiking.surrogate.run_differentiable`: exact forward spikes, straight-through backward);
+  receptive-field metrics (`receptive_field`: size, elongation, map order, from the wiring or from responses to spots,
+  `neurogenesis.analysis.receptive_fields`). Not done: gradients through developmental stages (they draw random numbers
+  and make discrete choices, so they have no gradient; CMA-ES covers them).
 
 **E3. Semi-supervised workflows.**
 - Evolution of `Gene` params with `Fit` params refitted in an inner loop, or fixed.

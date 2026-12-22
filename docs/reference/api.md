@@ -32,6 +32,12 @@ Generated from the docstrings of the installed package.
    :members: Tissue, SparseConnectivity
 ```
 
+## Networks that go on growing
+```{eval-rst}
+.. automodule:: neurogenesis.lifelong
+   :members: LivingNetwork, live
+```
+
 ## Geometry and fields
 ```{eval-rst}
 .. automodule:: neurogenesis.geometry
@@ -117,6 +123,9 @@ Measurements on grown networks and their activity (layout and rules for new meas
    :members:
 
 .. automodule:: neurogenesis.analysis.morphology
+   :members:
+
+.. automodule:: neurogenesis.analysis.receptive_fields
    :members:
 
 .. automodule:: neurogenesis.analysis.extracellular

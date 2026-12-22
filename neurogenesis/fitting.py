@@ -194,6 +194,46 @@ def _motif(t: Tissue, o: Dict[str, Any]) -> float:
     return v if np.isfinite(v) else 0.0
 
 
+@register_metric("receptive_field")
+def _receptive_field(t: Tissue, o: Dict[str, Any]) -> float:
+    """Receptive fields of the post cells (`post_region`, `post_cell_type`) in the sheet of the pre cells (`pre_...`),
+    `analysis.receptive_fields`. `measure`: size (default; mean s.d. in space units), elongation (mean, 1 = round), stimuli
+    (mean number of effective inputs or spots), map_r2 (order of the map, 0 to 1), map_scatter, or driven (share of the
+    cells with a field). `source`: "wiring" (default; direct excitatory synapses) or "spikes" (counts of a `lif_int`
+    simulation in response to `spots` x `spots` spots, default 8, of `spot_radius`, each `ticks` long, default 50, after
+    `blank` ticks, default 50, with current `ext_current`, default 400, into the inputs; the count without a stimulus is
+    subtracted). `axes` of the sheet: default [0, 1]. 0 without fields."""
+    from .analysis.receptive_fields import field_moments, spot_stimuli, topography, wiring_matrix
+    measure, source, axes = o.get("measure", "size"), o.get("source", "wiring"), list(o.get("axes", (0, 1)))
+    if measure not in ("size", "elongation", "stimuli", "map_r2", "map_scatter", "driven"):
+        raise ValueError(f"receptive_field: unknown measure {measure!r}")
+    if source not in ("wiring", "spikes"):
+        raise ValueError(f"receptive_field: unknown source {source!r} (use 'wiring' or 'spikes')")
+    pre, post = select(t, o, "pre_"), select(t, o, "post_")
+    if len(pre) == 0 or len(post) == 0 or len(t.connectivity.pre) == 0:
+        return 0.0
+    if source == "wiring":
+        c = t.connectivity
+        where, responses = t.positions[pre][:, axes], wiring_matrix(c.pre, c.post, c.weight, pre, post)
+    else:
+        from .spiking.batch import simulate_counts
+        row = np.cumsum(t.alive) - 1                              # the network has the living cells only
+        where, lit = spot_stimuli(t.positions[pre][:, axes], int(o.get("spots", 8)), o.get("spot_radius"))
+        ext = np.zeros((len(where) + 1, int(t.alive.sum())), np.int32)
+        ext[1:, row[pre]] = lit * int(o.get("ext_current", 400))
+        counts = simulate_counts([t.to_network()], [ext], ticks=int(o.get("ticks", 50)), blank=int(o.get("blank", 50)))[0]
+        responses = (counts[1:].astype(float) - counts[0])[:, row[post]]
+    f = field_moments(where, responses)
+    if measure in ("map_r2", "map_scatter"):
+        v = topography(t.positions[post][:, axes], f["centre"])[{"map_r2": "r2", "map_scatter": "scatter"}[measure]]
+        return float(v) if np.isfinite(v) else 0.0
+    if measure == "driven":
+        return float(np.isfinite(f["size"]).mean())
+    v = np.asarray(f[measure], float)
+    v = v[np.isfinite(v)]
+    return float(v.mean()) if len(v) else 0.0
+
+
 @register_metric("arbor")
 def _arbor(t: Tissue, o: Dict[str, Any]) -> float:
     """Mean over the selected cells with arbors of a morphometric (`measure`, a key of
