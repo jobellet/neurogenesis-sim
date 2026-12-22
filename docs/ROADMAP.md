@@ -823,8 +823,9 @@ documentation site, so anyone can grow and simulate a circuit without installing
   champion animated stage by stage; equivalence with Python in `tests/test_docs_playground.py`, described in
   `docs/getting-started/playground.md`. The 3D viewer opens any network JSON from a link (`?network=<url>`), has a
   puzzle mode that hides chosen neuron parameters for students to find by experiment (`?hide=shift_v,threshold`), text
-  labels for screen readers, a spoken activity summary and keyboard control. Not done: preset projects linked from each
-  docs page.
+  labels for screen readers, a spoken activity summary and keyboard control. The networks of four examples open in the
+  3D viewer from the docs pages that describe them (`docs/_static/networks/`, grown by
+  `docs/_scripts/make_viewer_networks.py`). Not done: growing a full 3D project in the browser (the viewer runs grown networks).
 
 **J14. Extracellular signals: from circuits to MEG / EEG / LFP.** Predict what non-invasive and invasive recordings
 should show from a grown or hand-made circuit, so that claims made from those recordings can be tested against

@@ -19,6 +19,7 @@ import { SceneManager } from './render/SceneManager';
 import { Inspector } from './ui/Inspector';
 import { RasterCanvas } from './ui/RasterCanvas';
 import { DEFAULT_SEED, stepKernel } from './sim/kernel';
+import { fitToView } from './sim/fit';
 import { loadPresetNetwork } from './sim/presets';
 import { parseHidden } from './ui/puzzle';
 import { activitySummary, createStatusRegion, installKeyboardShortcuts } from './ui/a11y';
@@ -613,7 +614,7 @@ if (requestedPreset && requestedPreset !== 'column') {
     });
 }
 
-// ?network=<url>: open a network JSON (as written by SNNNetwork.save_json) from a link, e.g. from a docs page.
+// ?network=<url>: open a network JSON (as written by SNNNetwork.save_json) from a link, e.g. from a docs page, scaled into view.
 const requestedNetwork = urlParams.get('network');
 if (requestedNetwork) {
   fetch(requestedNetwork)
@@ -623,7 +624,7 @@ if (requestedNetwork) {
     })
     .then((net) => {
       if (!net || !Array.isArray(net.neurons)) throw new Error('the file has no "neurons" list');
-      importNetwork(net as SerializedNetwork);
+      importNetwork(fitToView(net as SerializedNetwork));
     })
     .catch((err) => {
       console.error(`[Main] Failed to load network '${requestedNetwork}':`, err);

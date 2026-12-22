@@ -25,6 +25,8 @@
   `spike_statistic` and `psth_distance`. Targets of one evaluation share the simulation.
 - EEG and grown arbors (J14): `sphere_eeg_lead_field` (potential on the scalp of a head of concentric shells),
   `arbor_dipoles` and `arbor_synaptic_dipoles` (dipole of each cell of an `ArborStore` from the place of its synapses).
+- Docs networks (J12): the networks of four examples open in the 3D viewer from their docs pages; `?network=` centres and
+  scales a network into view.
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).

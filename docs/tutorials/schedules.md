@@ -140,6 +140,7 @@ superficial inhibitory types, `migrate` (C4) into a `LayerStackField`, laminar `
 ```bash
 python examples/layered_sheet.py --cpu --out example_out
 ```
+[Open the result in the 3D viewer](../_static/viewer/index.html?network=../networks/layered_sheet.json).
 
 ```{figure} ../_static/media/layered_sheet_stages.gif
 :width: 75%
