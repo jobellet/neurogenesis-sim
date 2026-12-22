@@ -9,6 +9,8 @@
 - Delays (K4b): `arbor_synapses` and `import_connectome` use `max_delay` (default 255 ticks) instead of a fixed 31.
   Networks with longer paths keep their delays now; `max_delay=31` gives the old result.
 - Probability rules in large projections (D2): `register("probability", name, pairs=fn)`; built-in rules unchanged.
+- Development and simulation in turns (C26): `neurogenesis.lifelong` runs any stages between simulation blocks; cells keep
+  their slot, the kernel state is carried over and the kernel is compiled once within the reserved size.
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).

@@ -6,7 +6,7 @@ import pytest
 
 from neurogenesis.spiking import jax_backend
 from neurogenesis.spiking.morphology import MorphogeneticEngine
-from neurogenesis.spiking.network import NeuronData
+from neurogenesis.spiking.network import NeuronData, SynapseData
 from neurogenesis.spiking.state import extend_state, load_state, network_fingerprint, save_state
 
 
@@ -67,5 +67,12 @@ def test_extend_state_keeps_old_cells_when_cells_are_appended():
     assert np.asarray(st_g["v"]).shape[-1] == N + 5 and np.all(np.asarray(st_g["v"])[N:] == 0)
     _, cont_g = _run(garr, st_g, 100)
     assert np.array_equal(np.asarray(cont_g)[:, :N], np.asarray(cont))      # new silent cells change nothing
+    # a delay above 31 ticks needs more words of spike history: the old cells still continue exactly
+    longer = copy.deepcopy(grown)
+    longer.synapses = list(longer.synapses) + [SynapseData(pre=N, post=N + 1, weight=1, delay=90)]
+    st_l = extend_state(st, longer)
+    assert np.asarray(st_l["bits"]).shape == (N + 5, 3)
+    assert np.array_equal(np.asarray(_run(jax_backend.pack(longer), st_l, 100)[1])[:, :N], np.asarray(cont))
+    assert np.array_equal(np.asarray(extend_state(st_l, grown)["bits"]), np.asarray(st_g["bits"]))
     with pytest.raises(ValueError):
         extend_state(st_g, net)

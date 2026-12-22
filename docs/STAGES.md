@@ -17,6 +17,9 @@ a parameter uses them.
 - `cost(N, E, params)` returns (bytes, ops); `neurogenesis.stages.base.schedule_cost` sums it over a schedule, and
   `neurogenesis.devcost.estimate_development` (command line: `python -m neurogenesis estimate --project p.json`)
   predicts N and E stage by stage, the peak memory and the time on this machine.
+- Stages can also run between blocks of simulation, on a network that keeps running (C26): `neurogenesis.lifelong.live`
+  takes the same schedule entries. Cells keep their slot in the rasters and in the kernel state although a stage may
+  renumber the rows of the tissue; the slot of a dead cell stays, silent.
 - **Neutral** means the stage leaves the tissue unchanged. Every toolbox stage called with empty params is a
   no-op (tested for every registered stage except `legacy_grow_stage`, which needs its `plan`).
 
