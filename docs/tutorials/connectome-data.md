@@ -42,7 +42,7 @@ info["license"], info["citation"], info["source_ids"], info["type_names"]
 - Tables are streamed in batches: CSV with NumPy (no quoted commas inside fields), or Parquet / Feather / CSV with
   pyarrow (`pip install -e ".[data]"`). Only edges between selected neurons are kept, summed over neuropils.
 - Positions are registered: raw × `voxel_size` + `origin`, then `mirror` axes negated. Delays are soma distance /
-  velocity, clipped to 31 ticks with a counted warning.
+  velocity, clipped to `max_delay` (default 255 ticks) with a counted warning.
 - Weights: `linear` (gain × count), `hill` (w_max cⁿ / (kⁿ + cⁿ)) or `log` (gain log(1 + c)), clipped to
   `w_clip` (512–2047); the sign comes from the presynaptic transmitter (`transmitter_signs`). With a pharmacology
   `profile` the transmitter bits of the cells are set too, so `assign_receptors` and `pharmacology` stages can follow.

@@ -12,7 +12,6 @@ from neurogenesis.spatial import CellList
 from neurogenesis.stages.base import register_stage
 from neurogenesis.tissue import Tissue, effective_max_delay
 
-MAX_DELAY = 31
 _MEAN_CONTACTS = 27          # mean candidate nodes per axon node within the contact distance, for the N3 cost
 
 
@@ -268,8 +267,8 @@ class ArborSynapses:
     with probability `p_contact`, keeping at most `max_per_pair` (closest first) per (pre cell, post cell). Pre nodes
     have a compartment in `pre_compartments` (default axon, neurite), post nodes one in `post_compartments` (default
     dendrite, neurite, soma). Delay = round(axonal path length from the pre soma / `axon_velocity` + dendritic path
-    length to the post soma / `dendrite_velocity` (ignored if absent)), clipped to [1, `max_delay`] ticks (default 31,
-    at most 255: longer delays use multi-word spike history in the kernels) with a counted warning.
+    length to the post soma / `dendrite_velocity` (ignored if absent)), clipped to [1, `max_delay`] ticks (default: the
+    storage bound of 255; delays above 31 use multi-word spike history in the kernels) with a counted warning.
     `axon_velocity_by_type` (list, optional) gives the velocity per presynaptic `cell_type` (index = type; types past
     its end use `axon_velocity`), e.g. per-population myelination. Weight `weight` with the presynaptic sign (`dale`, default True). Synapses record `pre_node`, `post_node`,
     `path_length` (axonal) and `dendritic_distance`. No arbors or no `contact_distance` is the no-op.
@@ -327,7 +326,7 @@ class ArborSynapses:
             t = axon_len / v_ax
         if params.get("dendrite_velocity") is not None:
             t = t + dend_len / float(resolve(params["dendrite_velocity"], genome, fields))
-        max_d = MAX_DELAY if params.get("max_delay") is None else effective_max_delay(resolve(params["max_delay"], genome, fields))
+        max_d = effective_max_delay(None if params.get("max_delay") is None else resolve(params["max_delay"], genome, fields))
         delay = np.round(t).astype(np.int64)
         n_clip = int(np.sum(delay > max_d))
         if n_clip:

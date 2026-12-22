@@ -221,7 +221,7 @@ Each task gives: **goal, deliverables, interfaces, acceptance tests, dependencie
 | C5 | done: `sort` ranks positions along an axis by a key, differential adhesion (types × types matrix) through the cell list, and the `mosaic` stage (homotypic exclusion zones) |
 | C6 | done: sigmoid or Hill step with morphogen and contact (cell-list) inputs |
 | C7 | done for expression, field, lineage, birth order and position conditions (values as `Param`s) |
-| C8 | partial: guidance rules as a stage; dense only up to 2048 cells per side, sparse cell-list search above (only three probability rules there, see D2); errors on missing guidance; `expression_gradient` target rule (target map from named graded expression columns, per axis gain and sign, min-max or raw levels; dense and sparse); `ligand_matching` target rule (receptor–ligand countergradients, ligand from target expression or an analytic profile, absolute set-point balance blended with relative rank matching for competition between axons; streamed growth ranks over the whole projection) |
+| C8 | done: guidance rules as a stage; dense only up to 2048 cells per side, sparse cell-list search above (every probability rule with a per-pair form, see D2); errors on missing guidance; `expression_gradient` target rule (target map from named graded expression columns, per axis gain and sign, min-max or raw levels; dense and sparse); `ligand_matching` target rule (receptor–ligand countergradients, ligand from target expression or an analytic profile, absolute set-point balance blended with relative rank matching for competition between axons; streamed growth ranks over the whole projection) |
 | C9 | done: `place_by_hand`, `connect_by_hand` (index lists, dense matrices up to 2048 cells, connection rules by region / type / expression with probability, distance and velocity) |
 | C10 | done: `prune` by weight and by coactivity (activity criterion), `scale` to a target sum with a `rate` |
 | C11 | done: `lif_int` run with Poisson drivers, injected spikes, spontaneous waves or motor twitches with sensory feedback, then STDP, Hebbian or three-factor plasticity (follow with `prune`) |
@@ -286,7 +286,7 @@ sources, listed below the table.
 | C23 | done: `critical_period_gate`, sets the K6 `plastic` mask (#73): opens on inhibitory maturity from a source cell type (or a maturity `Param`, or explicitly), closes after a number of gate calls, a maturity threshold or explicitly; `reopen`; mouse / cat ages in `examples/profiles/critical_period_gate.json` |
 | C16 | done: `fasciculate` in `neurogenesis/stages/fasciculation.py`, arbor tangent steering via `CellList` & adhesion matrix |
 | C17 | done: `choice_point` in `neurogenesis/stages/fasciculation.py`, receptor switch in geometry/field & waypoint routing |
-| C19 | partial: `contacts` and weight scaling done; `post_node` placement waits for N2/N3 |
+| C19 | done: `contacts` distributions, weight scaling or `split` into one synapse per contact; `placement` of contacts on arbor compartments (`post_node`, `dendritic_distance`) in given fractions and distance ranges; tests `tests/test_stages_boutons.py` (compartment fractions, about 40 contacts per axon initial segment) |
 | C24 | done: `tissue_expand` in `neurogenesis/stages/expansion.py`, dilation by `1 + kappa * N_new / N_total` about a centre along chosen axes; optional delay recompute |
 | C18 | done: `partner_select` in `neurogenesis/stages/partner.py` (#89) |
 | C27 | done: `secrete_cue` and `CueField` in `neurogenesis/stages/guidance.py` / `fields/maps.py`; `grow_arbors` `guidance` (several cues, receptor gains from expression, unit or relative sensing) and two-phase growth (`target_field`, `arbor_*`, `confine_to_target`); tests `tests/test_cell_cues.py` |
@@ -441,8 +441,9 @@ field or fit can replace; values are about the cited species and ages, and resul
 - **Then** the default for large tissues.
 - **Tests:** equality in exact mode; memory O(E) for 10⁵ cells.
 - **Dependencies:** D1.
-- **Status:** partial: `sparse_guidance` with an exact (dense) mode and a cell-list mode supporting three probability
-  rules (`identity_expression`, `no_autapse`, `source_sign`); `grow_axons` uses the cell-list mode by default above
+- **Status:** done: `sparse_guidance` with an exact (dense) mode and a cell-list mode; a probability rule works in the
+  cell-list mode and in streamed growth when it is registered with a per-pair form
+  (`register("probability", name, pairs=fn)`; the three built-in rules have one); `grow_axons` uses the cell-list mode by default above
   2048 cells per side (#44). The sparse mode draws different random numbers from the dense one, and the legacy `grow()`
   stays dense (fingerprints).
 
@@ -588,10 +589,10 @@ Before implementing Phase I, P, and N, core contracts are updated in dedicated, 
 `connect_by_hand`, `myelinate` and `dendritic_attenuate` still clip computed delays at 31. Replace the hard-coded bound
 with the `max_delay` Param (default: no clip, or a documented bound tied to the cost model), warn only when a
 user-set bound clips, and test that a long projection keeps its delay and simulates identically in the four kernels.
-- **Status:** partial (#72): `grow_axons` (and its streamed variant), `connect_by_hand`, `myelinate`,
-  `dendritic_attenuate` and `freeze` use the `max_delay` Param, default the storage bound of 255 ticks
-  (`MAX_DELAY_TICKS`), and warn only when clipping. Still clipped at 31: `arbor_synapses`
-  (`neurogenesis/stages/arbors.py`) and the connectome importer (`neurogenesis/data/importer.py`).
+- **Status:** done (#72): `grow_axons` (and its streamed variant), `connect_by_hand`, `myelinate`,
+  `dendritic_attenuate`, `freeze`, `arbor_synapses` and the connectome importer use the `max_delay` Param, default the storage bound of 255 ticks
+  (`MAX_DELAY_TICKS`), and warn only when clipping. The legacy `SpatialMorphology` wiring of
+  `BodyPlan` networks (`neurogenesis/spiking/morphology.py`) keeps its bound of 31, so old networks stay identical.
 
 ### Phase I: Connectome Data Layer
 

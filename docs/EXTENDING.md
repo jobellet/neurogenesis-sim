@@ -5,7 +5,7 @@
 |---|---|---|
 | A new cell population | a `Region` in your plan (fixed placement or grown) | your project |
 | Where neurons end up (mosaics, layering, sorting) | a **placement** rule: moves a region's local positions after migration, before signs are drawn | `@register("placement", name)` |
-| A new axon-guidance molecule | a **shift** / **target** / **probability** rule: changes where axons aim or the chance of a synapse | `@register(phase, name)` |
+| A new axon-guidance molecule | a **shift** / **target** / **probability** rule: changes where axons aim or the chance of a synapse | `@register(phase, name)`; a probability rule also takes `pairs=fn`, see below |
 | How a receptor transforms a synapse (sign, gain, saturation) | a **weight** rule: modifies the new synapses' weights before rounding and clipping | `@register("weight", name)` |
 | A standing current of a cell type (e.g. depolarised at rest) | `genome["tonic"][region]`; add `tonic_current(net, plan, genome)` to the stimulus currents | built in |
 | A knockout or an ablation | `knockout(genome, regions=[...], projections=[...])` | built in |
@@ -50,6 +50,19 @@ Built-in rules, each inactive unless its gene is present:
 | probability | `no_autapse` | always active |
 | probability | `source_sign` | `guidance[p]["source"] = "exc" / "inh"` |
 | weight | `receptor_sign` | `guidance[p]["receptor"] = "inverting"` |
+
+**A probability rule in large projections.** Small projections use the dense matrix `ctx.p` (Ns × Nd). Projections with
+more than 2048 cells on a side, and streamed growth, look only at nearby pairs, so a probability rule also needs a
+per-pair form: `pairs(ctx, pre, post)` returns a factor per candidate pair (float), or True / False to keep or drop it.
+`pre` and `post` index `ctx.pos_src` and `ctx.pos_dst`. Without it, large projections raise `NotImplementedError`.
+```python
+def upper_half_pairs(ctx, pre, post):
+    return np.where(ctx.pos_dst[post, 0] > 0.5, 0.5, 1.0)
+
+@register("probability", "upper_half", pairs=upper_half_pairs)
+def upper_half(ctx):
+    ctx.p = ctx.p * np.where(ctx.pos_dst[:, 0] > 0.5, 0.5, 1.0)[None, :]
+```
 
 In a Project, the `grow_axons` stage takes these genes from its `guidance` param, keyed `"src->dst"` (or a list of
 `{"src", "dst", ...}`); any value may be a `Gene` read from the genome, e.g.

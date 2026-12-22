@@ -23,6 +23,7 @@ from dataclasses import dataclass
 import numpy as np
 
 RULES = {"placement": {}, "shift": {}, "target": {}, "probability": {}, "weight": {}}
+PAIR_RULES = {}      # probability rule name -> its per-pair form, used by the sparse search of large projections
 
 
 @dataclass
@@ -37,6 +38,8 @@ class GuidanceContext:
     shift: np.ndarray | None = None
     target: np.ndarray | None = None
     p: np.ndarray | None = None
+    id_src: np.ndarray | None = None  # (Ns,) and (Nd,) tissue indices, set when pos_src is only a part of the region
+    id_dst: np.ndarray | None = None
 
 
 @dataclass
@@ -56,12 +59,44 @@ class WeightContext:
     gd: dict
 
 
-def register(phase, name):
-    """Decorator: register a rule for a phase ("placement", "shift", "target", "probability" or "weight")."""
+def register(phase, name, pairs=None):
+    """Decorator: register a rule for a phase ("placement", "shift", "target", "probability" or "weight").
+
+    A probability rule changes the dense matrix ctx.p (Ns x Nd). Large projections never build that matrix, so a
+    probability rule also gives `pairs`, the same rule for a list of candidate pairs: `pairs(ctx, pre, post)`, with pre and
+    post indices into ctx.pos_src and ctx.pos_dst, returns one value per pair: a factor on its probability (float), or
+    True / False to keep or drop the pair (bool), or None for no change. Without `pairs`, the rule works only on
+    projections small enough for the dense matrix."""
+    if pairs is not None and phase != "probability":
+        raise ValueError("only probability rules have a per-pair form")
+
     def deco(fn):
         RULES[phase][name] = fn
+        PAIR_RULES.pop(name, None) if phase == "probability" else None
+        if pairs is not None:
+            PAIR_RULES[name] = pairs
         return fn
     return deco
+
+
+def apply_pair_rules(names, ctx, pre, post, p):
+    """The probability rules `names`, in order, on candidate pairs (pre, post) with probabilities p; returns the kept
+    (pre, post, p). O(pairs)."""
+    for name in names:
+        if name not in RULES["probability"]:
+            raise ValueError(f"Unknown probability rule: {name!r}")
+        if name not in PAIR_RULES:
+            raise NotImplementedError(f"Probability rule '{name}' is not supported in sparse guidance mode: register it "
+                                      f"with a per-pair form, register(\"probability\", {name!r}, pairs=fn)")
+        f = PAIR_RULES[name](ctx, pre, post)
+        if f is None:
+            continue
+        f = np.asarray(f)
+        if f.dtype == bool:
+            pre, post, p = pre[f], post[f], p[f]
+        else:
+            p = p * f
+    return pre, post, p
 
 
 @register("shift", "identity_offset")
@@ -81,21 +116,36 @@ def lamina(ctx):
         ctx.target[:, 2] = lam[np.clip(np.round(ctx.pos_src[:, 2] * (len(lam) - 1)).astype(int), 0, len(lam) - 1)]
 
 
-@register("probability", "identity_expression")
+def _identity_expression_pairs(ctx, pre, post):
+    if ctx.identity_src is not None and "type_s" in ctx.gd:
+        return np.clip(np.asarray(ctx.gd["type_s"], float)[ctx.identity_src], 0.0, 1.0)[pre]
+
+
+def _no_autapse_pairs(ctx, pre, post):
+    if ctx.src == ctx.dst:
+        return pre != post if ctx.id_src is None else ctx.id_src[pre] != ctx.id_dst[post]
+
+
+def _source_sign_pairs(ctx, pre, post):
+    if ctx.gd.get("source") in ("exc", "inh"):
+        return (ctx.inhibitory_src[pre] == (ctx.gd["source"] == "inh")).astype(float)
+
+
+@register("probability", "identity_expression", pairs=_identity_expression_pairs)
 def identity_expression(ctx):
     """Each identity expresses the projection's guidance receptor at its own level (gd["type_s"], K values in [0, 1])."""
     if ctx.identity_src is not None and "type_s" in ctx.gd:
         ctx.p = ctx.p * np.clip(np.asarray(ctx.gd["type_s"], float)[ctx.identity_src], 0.0, 1.0)[:, None]
 
 
-@register("probability", "no_autapse")
+@register("probability", "no_autapse", pairs=_no_autapse_pairs)
 def no_autapse(ctx):
     """No synapse from a neuron onto itself."""
     if ctx.src == ctx.dst:
         np.fill_diagonal(ctx.p, 0.0)
 
 
-@register("probability", "source_sign")
+@register("probability", "source_sign", pairs=_source_sign_pairs)
 def source_sign(ctx):
     """gd["source"] = "exc" or "inh": the projection is made only by excitatory or only by inhibitory neurons."""
     if ctx.gd.get("source") in ("exc", "inh"):

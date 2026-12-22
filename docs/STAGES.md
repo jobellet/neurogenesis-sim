@@ -188,10 +188,13 @@ Reference neocortical birth-order windows: `examples/profiles/temporal_competenc
 
 ## Connectivity (C8–C9, `neurogenesis/stages/connectivity.py`)
 
-**`cluster_boutons` (C19).** Cell-type specific connection multiplicity.
+**`cluster_boutons` (C19, `neurogenesis/stages/boutons.py`).** Contact number and contact place per pair of cell types.
+Keys of both dicts are pairs `(pre_type, post_type)` or, for JSON, `"1->2"`.
 | Param | Default | Meaning |
 |---|---|---|
-| `contacts` | none | a dict of `(pre_type, post_type)` keys to distributions (fixed int, truncated poisson dict, or prob list) |
+| `contacts` | none | contacts per synapse: an integer, `{"type": "truncated_poisson", "mean": m}`, or a list of probabilities of 0, 1, 2, ... contacts; pairs not listed have 1. Stored in `contacts`; multiplies the weight (a linear rule, not a measured one), clipped to `w_clip` (512) |
+| `placement` | none | needs arbors (ignored without them): the fraction of contacts per compartment of the postsynaptic cell, `{"soma": 0.3, "dendrite": 0.7}`, or a list of `{"compartment", "fraction", "min_distance", "max_distance"}` (path length to the soma). A compartment is a standard name, a label of the `ArborStore`, or an integer. Sets `post_node` and `dendritic_distance`; a node is drawn in proportion to segment length. A share that the cell cannot take goes to its other listed compartments; contacts with no place keep their node and are counted in a warning |
+| `split` | `False` | `True`: a synapse of n contacts becomes n synapses of the unscaled weight, one place each (n times the synapses); `False`: one synapse, all contacts at one place |
 
 **`grow_axons` (C8).** The guidance rules of `neurogenesis.development.rules` as a stage, per projection
 (source region → target region). Target point `sigmoid(4·(x_src − 0.5)·Bᵀ + c)` in local [0, 1]³ coordinates, then
@@ -213,8 +216,8 @@ Guidance values are resolved at any depth, so a `Gene` may be one entry of `B`. 
 region without alive cells is a no-op for that projection. Target rules (e.g. `topographic`, `lamina`,
 `expression_gradient`, which reads the source cells' named expression columns, and `ligand_matching`, which matches
 source receptor levels to a target ligand with competition for target space) run before the dense or sparse path,
-so both paths support them. Limits: the dense path uses O(Ns·Nd) memory (only up to 2048 cells per side by default); no probability rule (not even `no_autapse`) applies unless listed; the sparse path supports only the
-`identity_expression`, `no_autapse` and `source_sign` probability rules and uses a fixed cutoff of 5σ.
+so both paths support them. Limits: the dense path uses O(Ns·Nd) memory (only up to 2048 cells per side by default); no probability rule (not even `no_autapse`) applies unless listed; the sparse path needs the
+per-pair form of each probability rule (`docs/EXTENDING.md`; the built-in rules have one) and uses a fixed cutoff of 5σ.
 
 **`place_by_hand` (C9).** Appends cells at explicit `positions` (M, 3), with `region` (0), `cycling` (`False` by
 default) and optional `cell_type`, `birth_stage`, `sign`, `mode`, `shift_v`, `shift_s`, `base_weight`, `threshold`,
@@ -421,7 +424,7 @@ default axon and neurite) within `contact_distance` of dendritic nodes (`post_co
 soma) of another cell, found through the cell list over nodes. Each contact is kept with `p_contact` (1.0), at most
 `max_per_pair` (1) per cell pair, closest first. Delay = round(axonal path length / `axon_velocity` (1.0) +
 dendritic path length / `dendrite_velocity` (ignored if absent)), clipped to [1, `max_delay`] ticks with a counted
-warning (`max_delay` defaults to 31, at most 255; delays above 31 use multi-word spike history in all kernels).
+warning (`max_delay` defaults to the storage bound of 255; delays above 31 use multi-word spike history in all kernels).
 `axon_velocity_by_type` (optional list, index = presynaptic `cell_type`; types past its end use `axon_velocity`) sets a
 velocity per cell type, e.g. per-population myelination. Weight `weight` (1) with the presynaptic sign (`dale`, True). Each synapse records `pre_node`, `post_node`,
 `path_length` and `dendritic_distance`. No arbors or no `contact_distance` is the no-op. The cost assumes 50 nodes per
@@ -553,7 +556,7 @@ each field to the run's genome (`Field.bind`), so `Param` values inside a field 
 ## Sparse guidance (D2, `neurogenesis/development/sparse_guidance.py`)
 `sparse_guidance(ctx, plan, rng, c=5.0, exact=False)` returns `(pre, post, p)` for one projection. With `exact=True` it
 computes the dense probabilities and draws exactly as the dense code. With `exact=False` it queries target cells within
-`c·σ` of each target point through `CellList` (memory O(candidates)) and supports only the `identity_expression`,
-`no_autapse` and `source_sign` probability rules (others raise `NotImplementedError`). Limits: the sparse mode draws
+`c·σ` of each target point through `CellList` (memory O(candidates)) and applies the per-pair form of each probability
+rule (`register("probability", name, pairs=fn)`; a rule without one raises `NotImplementedError`). Limits: the sparse mode draws
 different random numbers from the dense mode, so it does not reproduce dense networks for the same seed; the legacy
 `grow()` does not use it, and it is not the default for large tissues (`grow_axons` uses it only with `exact=False`).

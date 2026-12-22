@@ -165,8 +165,8 @@ class GrowAxons:
         max_delay: ticks, default unlimited up to the storage bound of 255 (multi-word spike history in all kernels); warns when it clips.
         w_clip: integer weight clip, default 512. inh_weight_factor: default 1.
         exact: unset (default): dense Ns x Nd probabilities when max(Ns, Nd) <= DENSE_MAX_CELLS (2048), else the
-            sparse cell-list candidate search (radius 5 sigma; only the identity_expression, no_autapse and source_sign
-            probability rules). True: always dense, ValueError if Ns * Nd > EXACT_MAX_PAIRS (2^24). False: always sparse
+            sparse cell-list candidate search (radius 5 sigma; a probability rule needs a per-pair form there, see
+            `development.rules.register`). True: always dense, ValueError if Ns * Nd > EXACT_MAX_PAIRS (2^24). False: always sparse
             (except sigma > 1 below DENSE_MAX_CELLS, where the kernel covers the whole box and dense is used).
         region_map: name -> region id, for projections written with region names (an unknown name raises).
         bounds_min, bounds_size: per projection end name, box origin and size in space units; otherwise the
