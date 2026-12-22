@@ -83,6 +83,8 @@ def run_assay(module, assay: Dict[str, Any]) -> Dict[str, Any]:
         opts = {**assay, **readout, **(readout.get("options") or {}), **(assay.get("options") or {})}
         if "region" in readout and "region" not in opts:
             opts["region"] = readout["region"]
+        if opts.get("measure") == target_name:                # {"measure": "reciprocity"} names the target, not its option
+            opts.pop("measure")
         values = []
         for s in seeds:
             net = grow(module.plan, genome, s)

@@ -131,17 +131,18 @@ def _firing_rate(t: Tissue, o: Dict[str, Any]) -> float:
     return float(spikes[:, idx].sum() * 1000.0 / (ticks * max(1, len(idx))))
 
 
-def _subgraph(t: Tissue, o: Dict[str, Any]):
-    """(pre, post, n) of the connections among the selected cells, renumbered 0..n-1."""
+def _subgraph(t: Tissue, o: Dict[str, Any], weights: bool = False):
+    """(pre, post, n) of the connections among the selected cells, renumbered 0..n-1; with `weights`, also their weights."""
     idx = select(t, o)
     lut = np.full(len(t.alive), -1, np.int64)
     lut[idx] = np.arange(len(idx))
     c = t.connectivity
     if c is None or len(c.pre) == 0:
-        return np.zeros(0, np.int64), np.zeros(0, np.int64), len(idx)
+        none = np.zeros(0, np.int64)
+        return (none, none, len(idx)) + ((none,) if weights else ())
     a, b = lut[c.pre], lut[c.post]
     m = (a >= 0) & (b >= 0)
-    return a[m], b[m], len(idx)
+    return (a[m], b[m], len(idx)) + ((c.weight[m],) if weights else ())
 
 
 @register_metric("reciprocity")
@@ -167,6 +168,30 @@ def _simplex_count(t: Tissue, o: Dict[str, Any]) -> float:
     dim = int(o.get("dim", 2))
     v = float(directed_simplices(*_subgraph(t, o), max_dim=dim)[dim])
     return float(np.log10(1.0 + v)) if o.get("log", False) else v
+
+
+@register_metric("weight_distribution")
+def _weight_distribution(t: Tissue, o: Dict[str, Any]) -> float:
+    """Distribution of connection strengths among the selected cells (`analysis.connectome.weight_distribution`); options
+    `measure`: log_sd (default), log_mean, mean, sd, cv, skew, gini or top_share; `sign`: 1 (excitatory, default) or -1.
+    0 without connections."""
+    from .analysis.connectome import weight_distribution
+    pre, post, n, w = _subgraph(t, o, weights=True)
+    v = float(weight_distribution(pre, post, w, n, int(o.get("sign", 1)))[o.get("measure", "log_sd")])
+    return v if np.isfinite(v) else 0.0
+
+
+@register_metric("motif")
+def _motif(t: Tissue, o: Dict[str, Any]) -> float:
+    """3-cell motif `motif` (name in `analysis.connectome.MOTIFS`, default "030T", the feed-forward triangle) among the
+    selected cells; `measure`: ratio (default, count over the count expected from independent pairs; 0 if none is
+    expected) or count."""
+    from .analysis.connectome import motif_ratios, triad_census
+    name, measure = str(o.get("motif", "030T")), o.get("measure", "ratio")
+    if measure not in ("ratio", "count"):
+        raise ValueError(f"motif: unknown measure {measure!r} (use 'ratio' or 'count')")
+    v = float((triad_census if measure == "count" else motif_ratios)(*_subgraph(t, o))[name])
+    return v if np.isfinite(v) else 0.0
 
 
 @register_metric("arbor")
