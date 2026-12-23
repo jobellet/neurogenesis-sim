@@ -124,9 +124,9 @@ if __name__ == "__main__":
 def export_pynn(net: SNNNetwork, path: Path, replay: Optional[np.ndarray] = None, ticks: int = 1000,
                 mV_per_unit: float = DEFAULT_MV_PER_UNIT, E_L: float = DEFAULT_E_L, C_m: float = DEFAULT_C_M) -> ExportReport:
     """Writes `run_pynn.py` and `network.npz` into directory `path`."""
+    f = flatten(net, replay, ticks, mV_per_unit, E_L, C_m)
     path = Path(path)
     path.mkdir(parents=True, exist_ok=True)
-    f = flatten(net, replay, ticks, mV_per_unit, E_L, C_m)
     ids = np.asarray(sorted(f.trains), np.int64)
     times = [f.trains[int(i)] for i in ids]
     np.savez_compressed(path / "network.npz", neuron=f.neuron, positions=f.positions, cells=f.cells, **f.params, poisson=f.poisson,

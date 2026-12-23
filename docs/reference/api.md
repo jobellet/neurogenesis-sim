@@ -144,7 +144,7 @@ Measurements on grown networks and their activity (layout and rules for new meas
 ## Interoperability
 ```{eval-rst}
 .. automodule:: neurogenesis.interop.core
-   :members: export_network, import_network, formats, register_format, ExportReport
+   :members: export_network, import_network, formats, register_format, ExportReport, require_simple, NotSimpleError
 
 .. automodule:: neurogenesis.interop.dynamics
    :members: tau_ms, shift_from_tau, delay_ms, delay_ticks, lif_params, LIFParams

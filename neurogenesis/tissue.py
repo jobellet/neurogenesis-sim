@@ -564,7 +564,7 @@ class Tissue:
     def to_network(self) -> SNNNetwork:
         """Network of the live cells and their synapses. `cycling` and the synapse `plastic` mask (when set) ride along
         as the in-memory attributes `_cycling` / `_plastic` read back by `from_network`; network files do not store
-        them (the kernels ignore them)."""
+        them (the kernels ignore them). 3D dendrites are named in `special`."""
         net = SNNNetwork()
         N = len(self.alive)
         
@@ -641,6 +641,24 @@ class Tissue:
             out._plastic = self.connectivity.plastic[valid_synapses].copy()
         if self.connectivity.coupling is not None:
             out._coupling = self.connectivity.coupling[valid_synapses].copy()
+        out.special = self._special_features(valid_synapses)
+        return out
+
+    def _special_features(self, synapses: np.ndarray) -> Dict[str, str]:
+        """What a network of point neurons leaves out of this tissue: dendrites, and where on them the synapses are. Axons
+        are not in it: their effect, the delays, is in the network."""
+        from neurogenesis.arbors import DENDRITE, NEURITE
+        out, m = {}, self.morphology
+        if m is not None:
+            of_live = m.cell >= 0
+            of_live[of_live] = self.alive[m.cell[of_live]]
+            n = len(np.unique(m.cell[of_live & np.isin(m.compartment, (DENDRITE, NEURITE))]))
+            if n:
+                out["3D dendrites"] = f"{n} cells have dendritic trees"
+        d = self.connectivity.dendritic_distance
+        n = 0 if d is None else int((d[synapses] > 0).sum())
+        if n:
+            out["synapse positions on dendrites"] = f"{n} synapses are at a distance from the soma"
         return out
 
     @classmethod

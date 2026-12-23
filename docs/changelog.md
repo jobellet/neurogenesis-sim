@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased (December 2026)
+- Exports to other simulators are for simple spiking networks only: point LIF neurons, drivers, one weight and one delay per
+  synapse. A network with 3D dendrites, conductance synapses, another neuron model or an extra current is refused
+  (`NotSimpleError`) and no longer written without them. `SNNNetwork.special` and `special_features()` hold these features, also
+  in JSON and NPZ files.
+- Circuit catalogue: five circuits that did not exist, invented author numbers and an invented DOI are removed. The remaining
+  card is shown with its measured values. An ORCID is optional in a card.
 - Early coupling (C20): stage `gap_junction_couple`, reciprocal excitatory synapses between neighbours in a
   developmental window. An approximation of gap junctions: spikes pass, subthreshold currents do not.
 - Active dendrites (C29): neuron model `active_dendrite` (NMDA-like synapses with magnesium block, plateau potentials),

@@ -26,7 +26,7 @@ from pathlib import Path
 import numpy as np
 
 from ..spiking.network import NeuronData, SNNNetwork, SynapseData
-from .core import ExportReport, register_format, require
+from .core import ExportReport, register_format, require, require_simple
 from .dynamics import (APPROXIMATION, DEFAULT_C_M, DEFAULT_E_L, DEFAULT_MV_PER_UNIT, delay_ms, delay_ticks, lif_params,
                        shift_from_tau)
 
@@ -69,6 +69,7 @@ def export_sonata(net: SNNNetwork, path: Path, population: str = "ngs", mV_per_u
                   E_L: float = DEFAULT_E_L, C_m: float = DEFAULT_C_M) -> ExportReport:
     """Write `net` as a SONATA circuit in directory `path`; returns the export report."""
     h5py = require("h5py", "sonata")
+    require_simple(net)
     path = Path(path)
     (path / "network").mkdir(parents=True, exist_ok=True)
     models = path / "components" / "point_neuron_models"

@@ -731,6 +731,9 @@ atlases, recordings, connectomes) come in as fields, targets and benchmarks. Des
   change development or the integer kernels; determinism and kernel equivalence are untouched.
 - **Optional dependencies.** Each format's package is an optional extra (`pip install "neurogenesis-sim[sonata]"`, ...),
   imported lazily, with a clear error naming the extra. CI installs the extras in one job so the tests never skip.
+- **Simple spiking networks only.** Exporters accept point LIF neurons, drivers, and synapses with one weight and one delay.
+  They refuse (`NotSimpleError`) a network with features that are particular to this toolbox (3D dendrites, conductance
+  synapses, other neuron models, extra currents such as the h-current) instead of dropping them.
 - **Honest mappings.** Every export returns an `ExportReport` listing what is exact, what is approximated (with the
   formula) and what is dropped (e.g. Poisson and burster drivers in formats without them). Formats that can carry
   toolbox-specific attributes (SONATA, NGB1) round-trip losslessly; this is tested.

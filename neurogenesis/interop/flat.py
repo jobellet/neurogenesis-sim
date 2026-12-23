@@ -16,7 +16,7 @@ from typing import Dict, Optional
 import numpy as np
 
 from ..spiking.network import SNNNetwork
-from .core import ExportReport
+from .core import ExportReport, require_simple
 from .dynamics import APPROXIMATION, DEFAULT_C_M, DEFAULT_E_L, DEFAULT_MV_PER_UNIT, delay_ms, lif_params
 
 PARAMS = ("cm", "tau_m", "tau_syn", "v_rest", "v_reset", "v_thresh", "tau_refrac")
@@ -58,6 +58,7 @@ def burst_times(period: int, duty: int, refractory: int, ticks: int) -> np.ndarr
 def flatten(net: SNNNetwork, replay: Optional[np.ndarray] = None, ticks: int = 1000, mV_per_unit: float = DEFAULT_MV_PER_UNIT,
             E_L: float = DEFAULT_E_L, C_m: float = DEFAULT_C_M) -> FlatNetwork:
     """`ticks`: length of the burst trains to write out. A spike of tick t is at t + 1 ms, the end of that tick."""
+    require_simple(net)
     neurons = net.neurons
     n = len(neurons)
     mode = np.asarray([x.mode for x in neurons], np.int64)
@@ -122,9 +123,5 @@ def report(net: SNNNetwork, flat: FlatNetwork, fmt: str, path, replay: bool, tic
                                                  "a spontaneous spike does not reset the cell")
     if flat.silent:
         r.dropped["synapses onto drivers"] = f"{flat.silent} synapses: the spikes of the drivers are given"
-    arrays = net.synapse_arrays or {}
-    extra = [k for k in ("e_rev", "tau_decay", "channel") if k in arrays]
-    if extra:
-        r.dropped["receptor kinetics"] = f"{', '.join(extra)}: synapses are written as currents with one time constant per cell"
     r.dropped["toolbox attributes"] = "role, compartment and growth parameters"
     return r

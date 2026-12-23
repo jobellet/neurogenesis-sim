@@ -69,11 +69,16 @@ class SynapseData:
 
 @dataclass
 class SNNNetwork:
+    """Point neurons and their synapses. `special` names what the model behind this network needs beyond that, {feature:
+    explanation} (3D dendrites, a neuron model, an h-current ...). `Tissue.to_network` and `develop` fill it, and you add what
+    your own simulation adds. The kernels ignore it; exporters to other simulators refuse a network that has any
+    (`special_features`)."""
     version: str = "1.0.0"
     morphology: str = "Custom"
     neurons: List[NeuronData] = field(default_factory=list)
     synapses: Union[List[SynapseData], _SynapseListView] = field(default_factory=list)
     synapse_arrays: Optional[Dict[str, np.ndarray]] = None
+    special: Dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self):
         if self.synapse_arrays is not None:
@@ -95,9 +100,25 @@ class SNNNetwork:
             return len(self.synapse_arrays['pre'])
         return len(self.synapses)
 
+    def special_features(self) -> Dict[str, str]:
+        """`special`, and the synapse arrays that go beyond one signed current per synapse; {} for a simple network."""
+        out = dict(self.special)
+        arrays = self.synapse_arrays or {}
+        for key, name, what in (("e_rev", "conductance synapses", "have a reversal potential"),
+                                ("tau_decay", "receptor kinetics", "have their own decay time")):
+            n = int(np.isfinite(arrays[key]).sum()) if key in arrays else 0
+            if n:
+                out[name] = f"{n} synapses {what}"
+        if "channel" in arrays:
+            out["synapse channels"] = "several synaptic currents per cell, each with its own decay time"
+        return out
+
     def to_dict(self) -> Dict[str, Any]:
-        """Convert network to a JSON-serializable dictionary matching the Web format."""
+        """Convert network to a JSON-serializable dictionary matching the Web format. The key `special` is there only for a
+        network with special features, whose details (arbors, conductances) the file does not hold."""
+        special = self.special_features()
         return {
+            **({"special": special} if special else {}),
             "version": self.version,
             "morphology": self.morphology,
             "numNeurons": self.num_neurons,
@@ -182,6 +203,7 @@ class SNNNetwork:
             morphology=data.get("morphology", "Custom"),
             neurons=neurons,
             synapses=synapses,
+            special=dict(data.get("special", {})),
         )
 
     def save_json(self, path: str | Path) -> None:
@@ -269,12 +291,14 @@ class SNNNetwork:
             for i, n in enumerate(metadata.get("neurons", []))
         ]
 
-        return cls.from_arrays(
+        net = cls.from_arrays(
             version=metadata.get("version", "1.0.0"),
             morphology=metadata.get("morphology", "Custom"),
             neurons=neurons,
             synapse_arrays=synapse_arrays
         )
+        net.special = dict(metadata.get("special", {}))
+        return net
 
     def to_csr(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """Convert synapses to Compressed Sparse Row (CSR) format."""

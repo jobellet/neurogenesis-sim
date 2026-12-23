@@ -4,6 +4,30 @@ The toolbox's own kernels are deliberately simple and fast (integer LIF with bit
 implementations). For detailed or large-scale simulation, grown networks are handed to established simulators through
 interchange formats (roadmap phase J).
 
+## What can be exported: simple spiking networks
+An export is possible only when the network is **point LIF neurons, Poisson or burster drivers, and synapses with one signed
+weight and one delay**. Anything else is a function of this toolbox that the other simulators do not have in the same form.
+A file without it would be another model under the same name, so the export stops with `NotSimpleError`, names the features, and
+writes nothing.
+
+| Feature | Exported? | How the network knows it |
+|---|---|---|
+| integer LIF neurons, drivers, signed weights, delays | yes | |
+| axons that were grown in 3D | yes | their effect is in the delays |
+| spike-only gap junctions (`gap_junction_couple`) | yes | they are synapses with a delay of 1 tick |
+| 3D dendrites (`dendrite` or `neurite` nodes), synapse positions on them | no | set by `tissue.to_network()` |
+| conductance synapses, own decay times, several synapse channels | no | the arrays `e_rev`, `tau_decay`, `channel` |
+| neuron models other than `lif_int` (`two_compartment`, `active_dendrite`, `hh`, ...) | no | set by `develop(project, ...)` from the project's `neuron_model` |
+| h-current (HCN), T-current, adaptation (`neurogenesis.spiking.currents`) | no | you mark it (below) |
+| plasticity rules | no | an argument of the simulation, not a part of the network: exported weights are constant |
+
+`net.special_features()` lists what a network has beyond a simple one; `{}` means that it can be exported. JSON and NPZ files keep
+this list. NGB1 files do not. Extra currents and a neuron model that you choose only in the call of the simulation are not
+visible in the network, so name them yourself:
+```python
+net.special["h-current"] = "recovery_current, kappa 0.3, tau 50 ms"      # now no exporter accepts this network
+```
+
 ## SONATA (available)
 ```bash
 python -m neurogenesis export network.json --format sonata --out circuit/    # prints an export report

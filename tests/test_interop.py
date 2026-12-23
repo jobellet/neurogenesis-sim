@@ -4,10 +4,14 @@ import math
 import numpy as np
 import pytest
 
-from neurogenesis.interop import (ExportReport, delay_ms, delay_ticks, export_network, formats, import_network, lif_params,
-                                  register_format, shift_from_tau, tau_ms)
+from neurogenesis.arbors import AXON, DENDRITE, SOMA, ArborStore
+from neurogenesis.cli import main
+from neurogenesis.interop import (ExportReport, NotSimpleError, delay_ms, delay_ticks, export_network, formats, import_network,
+                                  lif_params, register_format, shift_from_tau, tau_ms)
 from neurogenesis.spiking.network import NeuronData, SNNNetwork, SynapseData
 from neurogenesis.spiking.reference import IntegerSNNSimulator
+from neurogenesis.stages.freeze import develop
+from neurogenesis.tissue import Tissue
 
 
 def test_tau_matches_the_kernel_decay_factor():
@@ -78,3 +82,81 @@ def test_registry_and_report(tmp_path):
         import_network("toy", tmp_path / "out.txt")
     with pytest.raises(ValueError, match="unknown format"):
         export_network(net, "nope", tmp_path / "x")
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# only simple spiking networks are exported
+
+
+def _pair(**arrays):
+    base = dict(pre=np.array([0], np.uint32), post=np.array([1], np.uint32), weight=np.array([80], np.int16), delay=np.array([1], np.uint8))
+    return SNNNetwork.from_arrays("1.0.0", "pair", [_neuron(0), _neuron(1)], {**base, **arrays})
+
+
+def _tissue(compartment):
+    """Two point cells and a synapse, with a small tree on cell 1."""
+    t = Tissue.from_network(_pair())
+    t.morphology = ArborStore(xyz=[[0, 0, 0], [0, 0, 1]], radius=[1, 1], parent=[-1, 0], compartment=[SOMA, compartment], cell=[1, 1])
+    return t
+
+
+SPECIAL = {
+    "conductance synapses": lambda: _pair(e_rev=np.array([-70.0], np.float32)),
+    "receptor kinetics": lambda: _pair(tau_decay=np.array([100.0], np.float32)),
+    "synapse channels": lambda: _pair(channel=np.array([1], np.int32)),
+    "3D dendrites": lambda: _tissue(DENDRITE).to_network(),
+    "neuron model": lambda: develop({**PROJECT, "neuron_model": "hh"}, {}, seed=0),
+    "h-current": lambda: _marked("h-current"),
+}
+PROJECT = {"version": "1.2.0", "geometry": {"box": {"type": "Box", "center": [0, 0, 0], "size": [1, 1, 1]}}, "fields": {}, "genome": {},
+           "schedule": [{"name": "seed", "operator": "seed_cells", "params": {"N": 2, "geometry": "box"}}]}
+
+
+def _marked(name):
+    net = _pair()
+    net.special[name] = "added in the simulation loop (spiking.currents.recovery_current)"
+    return net
+
+
+@pytest.mark.parametrize("name", SPECIAL)
+def test_networks_with_special_features_are_not_exported(name, tmp_path, monkeypatch):
+    net = SPECIAL[name]()
+    assert set(net.special_features()) == {name}
+    for fmt in ("pynn", "sonata", "neuroml", "nir"):
+        with pytest.raises(NotSimpleError, match=name):
+            export_network(net, fmt, tmp_path / fmt)
+    # a file of the network still says so, although it does not hold the arbors or conductances
+    net.save_json(tmp_path / "net.json")
+    net.save_npz(tmp_path / "net.npz")
+    for back in (SNNNetwork.load_json(tmp_path / "net.json"), SNNNetwork.load_npz(tmp_path / "net.npz")):
+        assert set(back.special_features()) == {name}
+    monkeypatch.setattr("sys.argv", ["neurogenesis", "export", str(tmp_path / "net.json"), "--format", "pynn", "--out", str(tmp_path / "out")])
+    with pytest.raises(SystemExit, match=name):
+        main()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["net.json", "net.npz"]             # nothing else was written
+
+
+def test_direct_exporters_refuse_too(tmp_path):
+    from neurogenesis.interop.neuroml import export_neuroml
+    from neurogenesis.interop.nir import export_nir
+    from neurogenesis.interop.pynn import export_pynn
+    from neurogenesis.interop.sonata import export_sonata
+    for export in (export_neuroml, export_nir, export_pynn, export_sonata):
+        with pytest.raises(NotSimpleError):
+            export(_marked("h-current"), tmp_path / "x")
+    assert not list(tmp_path.iterdir())
+
+
+def test_simple_networks_stay_simple():
+    """Axons, unset conductances and the usual model do not count as special, and the file of a simple network is unchanged."""
+    for net in (_pair(), _pair(e_rev=np.array([np.nan], np.float32)), _tissue(AXON).to_network(), develop(PROJECT, {}, seed=0)):
+        assert net.special_features() == {} and "special" not in net.to_dict()
+
+
+def test_dendrites_of_dead_cells_do_not_count():
+    t = _tissue(DENDRITE)
+    t.alive[1] = False
+    assert t.to_network().special_features() == {}
+    t.alive[1] = True
+    t.connectivity.dendritic_distance = np.array([3.0], np.float32)
+    assert set(t.to_network().special_features()) == {"3D dendrites", "synapse positions on dendrites"}

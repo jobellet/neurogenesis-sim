@@ -254,9 +254,11 @@ def cmd_data(args: argparse.Namespace) -> None:
 
 def cmd_export(args: argparse.Namespace) -> None:
     """Write a network (JSON or NGB1) in another simulator's format, and print what was kept."""
-    from .interop import export_network
-    report = export_network(args.network, args.format, args.out)
-    print(report)
+    from .interop import NotSimpleError, export_network
+    try:
+        print(export_network(args.network, args.format, args.out))
+    except NotSimpleError as e:
+        raise SystemExit(f"not exported: {e}") from e
 
 
 def cmd_import(args: argparse.Namespace) -> None:
@@ -577,7 +579,7 @@ def main() -> None:
 
     # Subcommands: export / import (roadmap phase J)
     from .interop import formats
-    p_exp = subparsers.add_parser("export", help="Write a network in another simulator's format (e.g. SONATA)")
+    p_exp = subparsers.add_parser("export", help="Write a simple spiking network in another simulator's format (e.g. SONATA)")
     p_exp.add_argument("network", help="network JSON or NGB1 file")
     p_exp.add_argument("--format", required=True, choices=formats())
     p_exp.add_argument("--out", required=True, help="output path (a directory for SONATA)")
@@ -594,7 +596,7 @@ def main() -> None:
     p_share.add_argument("--genome", default=None, help="Path to genome JSON file or JSON string")
     p_share.add_argument("--targets", default=None, help="Path to targets JSON file or JSON string")
     p_share.add_argument("--orcid", required=True, help="Author ORCID (e.g. 0000-0002-1825-0097)")
-    p_share.add_argument("--doi", default=None, help="Paper DOI (e.g. 10.1101/2026.01.01.123456)")
+    p_share.add_argument("--doi", default=None, help="Paper DOI (10.xxxx/...)")
     p_share.add_argument("--author", required=True, help="Author name")
     p_share.add_argument("--name", default=None, help="Circuit card ID (slug)")
     p_share.add_argument("--out", default=None, help="Output card JSON path (default: <name>.card.json)")

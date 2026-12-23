@@ -32,9 +32,9 @@ def export_neuroml(net: SNNNetwork, path: Path, replay: Optional[np.ndarray] = N
     """Writes the network and its LEMS simulation into directory `path`; raises if the validator refuses the file."""
     nml = require("neuroml", "neuroml")
     require("neuroml.writers", "neuroml")
+    f = flatten(net, replay, ticks, mV_per_unit, E_L, C_m)
     path = Path(path)
     path.mkdir(parents=True, exist_ok=True)
-    f = flatten(net, replay, ticks, mV_per_unit, E_L, C_m)
     doc = nml.NeuroMLDocument(id="network", notes="Written by neurogenesis-sim (neurogenesis.interop.neuroml). Position unit: "
                                                   "the toolbox's space unit, written as um.")
     network = nml.Network(id="net")
