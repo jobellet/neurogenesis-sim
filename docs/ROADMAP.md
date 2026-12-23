@@ -418,10 +418,11 @@ field or fit can replace; values are about the cited species and ages, and resul
     is an established method (Butz & van Ooyen 2013; NEST: Diaz-Pier et al. 2016).
   - Niche cells use the `proliferate` options `rest_channel` / `activation_prob` (resting stem cells, Urbán et al.
     2019) and `budget` (a limited series of divisions, Encinas et al. 2011).
-- **C20 `gap_junction_couple`** — deferred. Bidirectional, instantaneous coupling (`I = g (V_i − V_j)`) does not fit
+- **C20 `gap_junction_couple`** — done as the approximation below; true electrical coupling is deferred (K5).
+  Bidirectional, instantaneous coupling (`I = g (V_i − V_j)`) does not fit
   the kernels' causal, delayed event scheme without an implicit solver or substeps, which would cost an order of
-  magnitude and touch all four bit-identical kernels (K5). Interim approximation, no kernel change: reciprocal
-  excitatory chemical synapses of delay 0 (first effect after one tick) between neighbouring cells within a
+  magnitude and touch all four bit-identical kernels (K5). The stage makes an approximation, with no kernel change:
+  reciprocal excitatory chemical synapses of delay 1 tick between neighbouring cells within a
   developmental window. This passes spikes, not subthreshold currents: it can carry early synchronous waves, but it is
   not an electrical synapse, and the docs must say so. K5 stays on the roadmap for later.
 
