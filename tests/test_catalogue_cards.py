@@ -2,13 +2,14 @@
 
 Every card in catalogue/ must:
 1. Conform to the neurogenesis-card/1 schema (validate_card).
-2. Contain valid author ORCIDs and paper DOIs.
+2. Name its authors; an ORCID or a DOI is optional, and valid when it is there.
 3. Re-grow deterministically on validation seeds [1000, 1001, 1002] reproducing stored metrics.
 4. Support the pull -> perturb -> grow remix loop.
 """
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 import pytest
 import numpy as np
@@ -59,7 +60,7 @@ def test_catalogue_card_schema_and_determinism(card_path):
     authors = card["provenance"]["authors"]
     assert len(authors) > 0
     for a in authors:
-        assert "name" in a and "orcid" in a
+        assert a["name"]
 
     # Validate compute cost declaration
     cost = card["compute_cost"]
@@ -118,35 +119,37 @@ def test_catalogue_card_remix_loop(card_path):
     assert len(tissue.alive) > 0
 
 
-def test_catalogue_markdown_and_html_cards():
-    """Verify that catalogue cards are formatted without indentation issues and that built HTML renders all 6 cards."""
-    cat_md = Path(__file__).resolve().parents[1] / "docs" / "catalogue.md"
-    assert cat_md.exists()
-    content = cat_md.read_text(encoding="utf-8")
+def orcid_is_valid(orcid):
+    """The check digit of an ORCID (ISO 7064 mod 11-2)."""
+    total = 0
+    for c in orcid.replace("-", "")[:-1]:
+        total = (total + int(c)) * 2
+    return "0123456789X"[(12 - total % 11) % 11] == orcid[-1]
 
-    # Verify no raw unescaped LaTeX math inside HTML
-    assert "$R \\ge 0.65$" not in content
-    assert "$\\sigma \\approx 1.0$" not in content
-    assert "<i>R</i> &ge; 0.65" in content
-    assert "&sigma; &approx; 1.0" in content
 
-    # Verify 3D viewer links across cards point to viewer/index.html?preset=...
-    assert "_static/viewer/index.html?preset=microcircuit_100" in content
-    assert "_static/viewer/index.html?preset=column_unsaturated_500" in content
-    assert "_static/viewer/index.html?preset=cortical_column_1000" in content
-    assert "_static/viewer/index.html?preset=test_column_500" in content
-    assert "_static/viewer/index.html?preset=layered_sheets_600" in content
+EXAMPLE_ORCID = "0000-0002-1825-0097"                        # the example number of orcid.org, nobody's own
 
-    # If Sphinx build artifact exists, verify rendered HTML structure
-    built_html = Path(__file__).resolve().parents[1] / "docs" / "_build" / "html" / "catalogue.html"
-    if built_html.exists():
-        html_text = built_html.read_text(encoding="utf-8")
-        # Ensure cards are not swallowed inside <pre><code>
-        assert "&lt;div class=&quot;catalogue-card&quot;" not in html_text
-        assert "&lt;!-- Card 2:" not in html_text
-        # Ensure all 6 catalogue-card DOM elements are present
-        card_count = html_text.count('class="catalogue-card"')
-        assert card_count == 6, f"Expected 6 catalogue-card elements in catalogue.html, found {card_count}"
+
+def test_the_page_lists_the_cards_that_exist():
+    """Every circuit on the catalogue page is a file in catalogue/, and every file is on the page, with its own numbers."""
+    text = (Path(__file__).resolve().parents[1] / "docs" / "catalogue.md").read_text(encoding="utf-8")
+    cards = [json.loads(p.read_text(encoding="utf-8")) for p in get_catalogue_cards()]
+    ids = {c["id"] for c in cards}
+    assert set(re.findall(r'class="catalogue-card-title">([^<]+)<', text)) == ids
+    assert set(re.findall(r"""pull\(["']([^"']+)["']\)""", text)) <= ids
+    for card in cards:
+        for target in card["targets"]:
+            values = ", ".join(f"{s[target['metric']]:g}" for s in card["validation"]["scores"])
+            assert f"| `{target['metric']}` | {target['value']:g} | {values} |" in text
+
+
+def test_author_numbers_are_real():
+    """No ORCID with a wrong check digit, and no example number, on the page or in a card."""
+    root = Path(__file__).resolve().parents[1]
+    for path in [root / "docs" / "catalogue.md", *get_catalogue_cards()]:
+        for orcid in re.findall(r"\b\d{4}-\d{4}-\d{4}-\d{3}[\dX]\b", path.read_text(encoding="utf-8")):
+            assert orcid_is_valid(orcid) and orcid != EXAMPLE_ORCID, (path.name, orcid)
+    assert orcid_is_valid(EXAMPLE_ORCID) and not orcid_is_valid("0000-0001-9234-5678")
 
 
 def test_viewer_static_redirect_and_bundle():

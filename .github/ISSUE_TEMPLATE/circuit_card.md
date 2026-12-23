@@ -39,7 +39,7 @@ assignees: ''
 
 ## 6. Verification Checklist
 - [ ] Card validated via `neurogenesis.data.catalogue.validate_card()`
-- [ ] Valid author ORCID matching `^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$`
+- [ ] Valid author ORCID matching `^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$` (if provided)
 - [ ] Valid paper DOI matching `^10\.\d{4,9}/[-._;()/:A-Za-z0-9]+$` (if provided)
 - [ ] Re-growing on seeds `[1000, 1001, 1002]` reproduces targets within numerical tolerance
 - [ ] Card JSON placed in `catalogue/<circuit-id>.json`
