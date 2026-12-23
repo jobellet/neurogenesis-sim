@@ -30,6 +30,15 @@
 - Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
   metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
   validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).
+- Studies: `neurogenesis.study` and `python -m neurogenesis study`: a plan in a file (question, inventory, provenance of every
+  number, fit set, held-out set, seeds), one test per version of a committed plan, and a log of every run
+  (`docs/tutorials/studies.md`, `examples/studies/division_rounds`). `fit` and `jacobian` refuse targets marked
+  `"held_out": true`; targets can be measured in a `condition` (a mutant: other genes, or stages left out).
+- `refine_by_activity`: options `prune` (remove synapses on the activity just simulated) and `model` (any neuron model).
+- `stochastic_wiring`: options `jump_radius` (axons spread locally) and `label_noise`; its memory estimate counts the
+  random numbers of short chains correctly.
+- `partner_select`: transmitter-receptor match with a pharmacology `profile` (P2). Receptor sign `"invert"` and the built-in
+  profile `"receptor_sign"`, equal to the weight rule of that name.
 - Demos: an evolved 1-D forager with hidden rules and a 2-D orchard with nested rules (`docs/demos.md`).
 
 ## Unreleased (November 2026)

@@ -4,7 +4,8 @@ A profile lists transmitters and receptor classes. A cell releases the transmitt
 `Tissue.transmitter` (bit k = transmitter k, up to 7); a synapse's `receptor_class` (index into the profile's
 receptors) says how the postsynaptic cell responds. Each receptor has:
 - `transmitter`: the transmitter it binds (None for the classic receptor);
-- `sign`: +1 (depolarising), -1 (hyperpolarising) or "pre" (the presynaptic sign, i.e. today's behaviour);
+- `sign`: +1 (depolarising), -1 (hyperpolarising), "pre" (the presynaptic sign, i.e. today's behaviour) or "invert" (the
+  opposite of the presynaptic cell's sign: the `receptor_sign` weight rule of the body plans, `INVERTING` below);
 - `gain`: weight factor (a number or a `Param`, default 1);
 - optional `reversal_mV` and `tau_ms` (recorded for conductance models, P4; not used by `lif_int`);
 - optional `contexts`: {context: {sign, gain}} overrides, for developmental switches such as GABA-A currents that
@@ -67,8 +68,8 @@ class Profile:
         for r in self.receptors:
             if r.transmitter is not None and r.transmitter not in self.transmitters:
                 raise ValueError(f"receptor {r.name!r} binds unknown transmitter {r.transmitter!r}")
-            if r.sign not in (1, -1, "pre"):
-                raise ValueError(f"receptor {r.name!r}: sign must be +1, -1 or 'pre'")
+            if r.sign not in (1, -1, "pre", "invert"):
+                raise ValueError(f"receptor {r.name!r}: sign must be +1, -1, 'pre' or 'invert'")
 
     def bit(self, transmitter: str) -> int:
         return 1 << self.transmitters.index(transmitter)
@@ -88,14 +89,19 @@ class Profile:
                    receptors=[Receptor(**r) for r in d.get("receptors", [{"name": "classic"}])])
 
 
+# the `receptor_sign` weight rule (gd["receptor"] = "inverting") as a profile: class 1 turns the presynaptic sign round
+INVERTING = Profile("receptor_sign", receptors=[Receptor("classic"), Receptor("inverting", sign="invert")],
+                    description="the receptor_sign weight rule: class 1 synapses act against the presynaptic sign")
 DEFAULT = Profile("default", description="one classic receptor: weights keep the presynaptic sign (legacy behaviour)")
 
 
 def load_profile(ref: Union[str, Dict[str, Any], Profile, None]) -> Profile:
     """A profile from a Profile, an inline dict, a path, or an id (searched in $NEUROGENESIS_PROFILES, then
-    ./profiles/<id>.json); None or "default" is the default profile."""
+    ./profiles/<id>.json); None or "default" is the default profile, "receptor_sign" the one with an inverting class."""
     if ref is None or ref == "default":
         return DEFAULT
+    if ref == "receptor_sign":
+        return INVERTING
     if isinstance(ref, Profile):
         return ref
     if isinstance(ref, dict):
@@ -114,7 +120,8 @@ def load_profile(ref: Union[str, Dict[str, Any], Profile, None]) -> Profile:
 def compile_weights(tissue, profile: Profile, context: Optional[str] = None, genome: Optional[Dict[str, Any]] = None,
                     require_transmitter: bool = True, drugs: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
     """Rewrites synapse weights in place from their receptor classes: |w| x gain with the receptor's sign in
-    `context` ("pre": the weight keeps its sign, which stages set from the presynaptic cell). With
+    `context` ("pre": the weight keeps its sign, which stages set from the presynaptic cell; "invert": the opposite of
+    the presynaptic cell's `sign`). With
     `require_transmitter`, a synapse whose receptor binds a transmitter that the presynaptic cell does not release
     gets weight 0. Signs are recomputed from the receptor at every call, so the function can be applied again in
     another context (e.g. "immature", then "mature"); gains multiply the magnitudes at every call, so give gains other
@@ -131,12 +138,13 @@ def compile_weights(tissue, profile: Profile, context: Optional[str] = None, gen
         raise ValueError(f"receptor_class {int(rc.max())} is not in profile {profile.id!r}")
     signs = np.zeros(len(profile.receptors))
     pre_sign = np.zeros(len(profile.receptors), bool)
+    inverts = np.zeros(len(profile.receptors), bool)
     gains = np.ones(len(profile.receptors))
     need = np.zeros(len(profile.receptors), np.int64)
     for k, r in enumerate(profile.receptors):
         s, g = r.resolved(context, genome)
-        pre_sign[k] = s == "pre"
-        signs[k] = 0 if s == "pre" else float(s)
+        pre_sign[k], inverts[k] = s == "pre", s == "invert"
+        signs[k] = 0 if s in ("pre", "invert") else float(s)
         gains[k] = g
         need[k] = profile.bit(r.transmitter) if r.transmitter is not None else 0
 
@@ -179,6 +187,8 @@ def compile_weights(tissue, profile: Profile, context: Optional[str] = None, gen
     mag = np.abs(c.weight.astype(np.float64)) * gains[rc]
     keep_sign = np.where(c.weight < 0, -1.0, 1.0)            # weights are made with the presynaptic sign
     sign = np.where(pre_sign[rc], keep_sign, signs[rc])
+    if inverts.any():
+        sign = np.where(inverts[rc], np.where(tissue.sign[c.pre] < 0, 1.0, -1.0), sign)
     w = sign * mag
     silenced = np.zeros(E, bool)
     if require_transmitter:

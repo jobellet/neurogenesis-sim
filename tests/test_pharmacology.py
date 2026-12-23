@@ -112,3 +112,37 @@ def test_pharmacology_stages_are_neutral_without_params_and_in_a_schedule():
         {"name": "compile", "operator": "pharmacology", "params": {"profile": str(EXAMPLE)}}]}
     t = run_schedule(project, {}, 0)
     assert t.connectivity.weight.tolist() == [-40]
+
+
+def test_receptor_sign_profile_equals_the_weight_rule():
+    """The `receptor_sign` rule of the body plans (gd["receptor"] = "inverting") is the built-in profile of that name."""
+    from test_development import sheet_plan, toy_genome
+    from neurogenesis.development import grow
+    where = dict(regions=["sheet", "map"], projections=[("sheet", "map")])
+    g = toy_genome()
+    plain = grow(sheet_plan(), g, 0, **where)
+    g["guidance"][("sheet", "map")]["receptor"] = "inverting"
+    rule = grow(sheet_plan(), g, 0, **where)
+    t = Tissue.from_network(plain)
+    before = t.connectivity.weight.copy()
+    assert len(before) and np.all(before > 0)
+    t.connectivity._sync()
+    t.connectivity.receptor_class[:] = load_profile("receptor_sign").receptor_index("inverting")
+    for _ in range(2):                                              # the sign is recomputed, not flipped at every call
+        compile_weights(t, load_profile("receptor_sign"))
+        assert t.connectivity.weight.tolist() == [s.weight for s in rule.synapses] == (-before).tolist()
+    t.connectivity.receptor_class[:] = 0                            # class 0 of the profile is the classic receptor
+    assert compile_weights(t, load_profile("receptor_sign"))["changed"] == 0
+
+
+def test_inverting_receptor_turns_inhibition_into_excitation():
+    t = _tissue()
+    t.sign[1] = -1
+    t.connectivity.weight[t.connectivity.pre == 1] = -100
+    t.connectivity._sync()
+    t.connectivity.receptor_class[:] = 1
+    compile_weights(t, load_profile("receptor_sign"))
+    w = dict(zip(t.connectivity.pre.tolist(), t.connectivity.weight.tolist()))
+    assert w[1] == 100 and w[0] == -100
+    with pytest.raises(ValueError, match="invert"):
+        Profile("bad", receptors=[Receptor("x", sign="flip")])

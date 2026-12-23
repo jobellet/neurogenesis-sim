@@ -138,3 +138,67 @@ def test_cost_within_factor_three():
     declared, ops = STAGE_REGISTRY["stochastic_wiring"].cost(2 * n * n, 0, params)
     assert declared / 3 <= peak <= declared * 3, (declared, peak)
     assert ops >= 20 * n * n
+
+
+def _jump_distances(t, radius, n=10):
+    """Per source with several targets: the largest gap of its targets when linked at `radius` (1 group = local)."""
+    c = t.connectivity
+    m = (t.region[c.pre] == 0) & (t.region[c.post] == 1)
+    groups = []
+    for i in np.unique(c.pre[m]):
+        xy = t.positions[c.post[m & (c.pre == i)], :2]
+        near = np.linalg.norm(xy[:, None] - xy[None], axis=2) <= radius + 1e-9
+        seen, todo = {0}, [0]
+        while todo:
+            for j in np.flatnonzero(near[todo.pop()]):
+                if j not in seen:
+                    seen.add(int(j))
+                    todo.append(int(j))
+        groups.append(len(seen) == len(xy))
+    return float(np.mean(groups))
+
+
+def test_jump_radius_keeps_axons_local():
+    kw = dict(chemistry=[], steps_per_target=20, competition=dict(A=-100.0, B=0.5))
+    free, local = _run(_tissue(), **kw), _run(_tissue(), jump_radius=0.15, **kw)
+    off = _run(_tissue(), jump_radius=0.0, **kw)
+    assert np.array_equal(off.connectivity.pre, free.connectivity.pre)                      # 0 is the old model
+    assert len(local.connectivity.pre) > 100
+    assert _jump_distances(local, 0.3) > 0.8 > 0.3 > _jump_distances(free, 0.3)
+    wide = _run(_tissue(), jump_radius=2.0, **kw)                      # everything is within reach: no restriction
+    assert np.array_equal(wide.connectivity.pre, free.connectivity.pre)
+    assert np.array_equal(wide.connectivity.post, free.connectivity.post)
+
+
+def test_label_noise_blurs_the_map_and_is_drawn_once_per_label():
+    n = 10
+    x = _tissue(n).positions[:n * n, 0]
+
+    def order(**kw):
+        cen, has = _centroids(_run(_tissue(n), **kw), n * n)
+        return abs(np.corrcoef(x[has], cen[has])[0, 1])
+    clean = _run(_tissue(n))
+    zero = _run(_tissue(n), label_noise=0.0)
+    assert np.array_equal(clean.connectivity.pre, zero.connectivity.pre)
+    assert order() > order(label_noise=0.3) + 0.05 > order(label_noise=2.0) + 0.1
+    # one label used in two pairs of half the strength carries the same error as in one pair
+    one = _run(_tissue(n), label_noise=0.3, chemistry=[dict(src="R", dst="L", alpha=32.0)])
+    two = _run(_tissue(n), label_noise=0.3, chemistry=[dict(src="R", dst="L", alpha=16.0)] * 2)
+    assert np.array_equal(one.connectivity.pre, two.connectivity.pre)
+    with pytest.raises(ValueError, match="label_noise"):
+        _run(_tissue(n), label_noise=-0.1)
+    with pytest.raises(ValueError, match="jump_radius"):
+        _run(_tissue(n), jump_radius=-0.1)
+
+
+def test_new_options_are_independent_of_numba():
+    kw = dict(seed=1, steps_per_target=40, jump_radius=0.3, label_noise=0.2, activity=dict(gamma=0.01, b=0.2, a=0.2))
+    fast = SW._chain_fast
+    try:
+        SW._chain_fast = SW._chain
+        p = _run(_tissue(6), **kw)
+    finally:
+        SW._chain_fast = fast
+    q = _run(_tissue(6), **kw)
+    for k in ("pre", "post", "weight"):
+        assert np.array_equal(getattr(p.connectivity, k), getattr(q.connectivity, k))

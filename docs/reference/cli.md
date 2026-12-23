@@ -10,6 +10,7 @@
 | `export-presets` | three preset networks for the viewer | `--out-dir` |
 | `estimate` | memory and time per neuron model; with `--project`, of a development schedule stage by stage | `--neurons --synapses-per-neuron --seconds --model (repeatable) --project --no-calibrate` |
 | `fit` | fit a Project's `Fit` params to data targets (CMA-ES) | `--project --targets --seeds --iterations --seed --out` |
+| `study check` / `pilot` / `fit` / `test` / `log` | check the plan of a study; try its fit on other seeds; fit; measure the held-out targets once per version of the plan; list the runs (exit 1 when the plan or a rule stops it) | `study.json`, `pilot: --seeds --iterations`, `fit, test: --exploratory` |
 | `validate` | rerun a module's validation assays (exit 1 on failure) | `module.json --assays` |
 | `install` | install a module into the local catalogue | `module.json --catalogue --force` |
 | `modules` | list installed modules | `--catalogue` |

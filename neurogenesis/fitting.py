@@ -2,7 +2,7 @@
 
 A `Fit(target, init, lo, hi)` param is a free number named `target`. Its fitted value is stored in the genome under
 `params.FIT_KEY` ({target: value}), so `resolve` and `run_schedule` use it everywhere the Fit appears; without a
-fitted value it resolves to `init`. `fit()` searches the values that make the developed tissue match measured targets:
+fitted value it resolves to `init`. `fit()` searches the values that make the developed tissue match measured targets::
 
     targets = [{"metric": "cell_count", "value": 800, "scale": 50},
                {"metric": "layer_thickness", "cell_type": 1, "axis": 2, "value": 0.2, "scale": 0.02}]
@@ -373,13 +373,56 @@ def with_fit(genome: Dict[str, Any], values: Dict[str, float]) -> Dict[str, Any]
     return g
 
 
-def evaluate(project: Dict[str, Any], genome: Dict[str, Any], targets: Sequence[Dict[str, Any]],
-             seeds: Sequence[int]) -> Tuple[float, List[List[float]]]:
-    """Mean target loss over development seeds, and the metric values per seed."""
+class HeldOutError(RuntimeError):
+    """A target or a dataset marked as held out was given to code that fits."""
+
+
+def refuse_held_out(targets: Sequence[Dict[str, Any]]) -> None:
+    """Raises `HeldOutError` when a target carries `"held_out": true` (see `neurogenesis.study`)."""
+    held = [str(t.get("name") or t.get("metric") or t.get("target")) for t in targets if t.get("held_out")]
+    if held:
+        raise HeldOutError(f"held-out targets cannot be used for fitting: {', '.join(held)} (evaluate them once, after "
+                           "the fit, with neurogenesis.study)")
+
+
+def in_condition(project: Dict[str, Any], genome: Dict[str, Any], condition: Dict[str, Any]
+                 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """(project, genome) of an experimental condition: `genome` entries merged over the genome (nested dicts merge), and
+    the stages named in `skip` left out. Every other stage keeps its random stream, which depends on its name."""
+    unknown = set(condition) - {"genome", "skip", "description"}
+    if unknown:
+        raise ValueError(f"unknown entries in a condition: {sorted(unknown)} (known: genome, skip, description)")
+
+    def merge(a, b):
+        return {**a, **{k: merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v for k, v in b.items()}}
+    skip = set(condition.get("skip", ()))
+    names = [c.get("name", f"stage_{i}") for i, c in enumerate(project.get("schedule", []))]
+    if skip - set(names):
+        raise ValueError(f"a condition skips stages that the schedule does not have: {sorted(skip - set(names))}")
+    kept = [dict(c, name=n) for n, c in zip(names, project.get("schedule", [])) if n not in skip]
+    return dict(project, schedule=kept), merge(copy.deepcopy(genome), condition.get("genome", {}))
+
+
+def evaluate(project: Dict[str, Any], genome: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Sequence[int],
+             conditions: Optional[Dict[str, Dict[str, Any]]] = None) -> Tuple[float, List[List[float]]]:
+    """Mean target loss over development seeds, and the metric values per seed. A target with a `condition` is measured
+    on tissue grown in that entry of `conditions` (`in_condition`, e.g. a mutant); the others on the project as it is."""
     from .stages.base import run_schedule
+    groups: Dict[Optional[str], List[int]] = {}
+    for i, t in enumerate(targets):
+        groups.setdefault(t.get("condition"), []).append(i)
+    missing = sorted(set(groups) - {None} - set(conditions or {}))
+    if missing:
+        raise ValueError(f"targets name conditions that are not defined: {missing}")
+    setups = {c: (project, genome) if c is None else in_condition(project, genome, conditions[c]) for c in groups}
     losses, values = [], []
     for s in seeds:
-        loss, v = target_loss(run_schedule(project, genome, int(s)), targets)
+        loss, v = 0.0, [0.0] * len(targets)
+        for c, members in groups.items():
+            part, found = target_loss(run_schedule(*setups[c], int(s)), [targets[i] for i in members])
+            loss += part
+            for i, x in zip(members, found):
+                v[i] = x
         losses.append(loss)
         values.append(v)
     return float(np.mean(losses)), values
@@ -433,12 +476,14 @@ def cmaes(f: Callable[[np.ndarray], float], x0: np.ndarray, sigma0: float = 0.3,
 
 
 def jacobian(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], genome: Optional[Dict[str, Any]] = None,
-             seeds: Sequence[int] = (0, 1, 2), rel_step: float = 0.05) -> Tuple[np.ndarray, List[str]]:
+             seeds: Sequence[int] = (0, 1, 2), rel_step: float = 0.05,
+             conditions: Optional[Dict[str, Dict[str, Any]]] = None) -> Tuple[np.ndarray, List[str]]:
     """Sensitivity of the target metrics (mean over development seeds) to each Fit param, by central differences over
     +/- `rel_step` of the param's range (one-sided at a bound), around the genome's fitted values or the inits.
     Returns (matrix of shape targets x Fit params, in metric units per full range of the param; Fit names in order).
     Development is deterministic for given seeds, so a param that changes nothing gives exactly 0. Costs
     2 x params x seeds developments."""
+    refuse_held_out(targets)
     genome = genome or {}
     fits = collect_fits(project)
     if not fits:
@@ -450,7 +495,7 @@ def jacobian(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], genome:
 
     def mean_metrics(x):
         vals = {f[0]: float(v) for f, v in zip(fits, lo + x * span)}
-        return np.mean(np.asarray(evaluate(project, with_fit(genome, vals), targets, seeds)[1], np.float64), axis=0)
+        return np.mean(np.asarray(evaluate(project, with_fit(genome, vals), targets, seeds, conditions)[1], np.float64), axis=0)
 
     J = np.zeros((len(targets), len(fits)))
     for j in range(len(fits)):
@@ -494,15 +539,17 @@ class FitResult:
 def fit(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Sequence[int] = (0, 1, 2),
         genome: Optional[Dict[str, Any]] = None, iterations: int = 30, popsize: Optional[int] = None,
         sigma0: float = 0.3, seed: int = 0, log: Optional[Callable[[dict], None]] = None,
-        check_identifiability: bool = True) -> FitResult:
+        check_identifiability: bool = True, conditions: Optional[Dict[str, Dict[str, Any]]] = None) -> FitResult:
     """Fits every Fit param of the project (`collect_fits`) to the targets with CMA-ES, starting from their init (or
     the values already in the genome). Deterministic for given seeds. A project without Fit params is evaluated as is.
     With `check_identifiability` (default) the Jacobian at the start is computed first (2 x params x seeds extra
-    developments) and a warning names every Fit param that moves no target and every target no Fit param moves."""
+    developments) and a warning names every Fit param that moves no target and every target no Fit param moves.
+    Targets marked `"held_out": true` are refused; targets with a `condition` are measured in it (see `evaluate`)."""
+    refuse_held_out(targets)
     genome = genome or {}
     fits = collect_fits(project)
     if not fits:
-        loss, metrics = evaluate(project, genome, targets, seeds)
+        loss, metrics = evaluate(project, genome, targets, seeds, conditions)
         return FitResult({}, loss, copy.deepcopy(genome), metrics)
     lo = np.asarray([f[2] for f in fits])
     span = np.maximum(np.asarray([f[3] for f in fits]) - lo, 1e-12)
@@ -513,11 +560,11 @@ def fit(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Seque
         return {f[0]: float(v) for f, v in zip(fits, lo + np.clip(x, 0, 1) * span)}
 
     def loss_of(x):
-        return evaluate(project, with_fit(genome, values_of(x)), targets, seeds)[0]
+        return evaluate(project, with_fit(genome, values_of(x)), targets, seeds, conditions)[0]
 
     J = report = None
     if check_identifiability:
-        J, names = jacobian(project, targets, genome, seeds)
+        J, names = jacobian(project, targets, genome, seeds, conditions=conditions)
         report = identifiability_report(J, names, targets)
         for n in report["unidentifiable"]:
             warnings.warn(f"Fit param {n!r} moves no target metric over +/-5% of its range on seeds {list(seeds)}: it "
@@ -529,5 +576,5 @@ def fit(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Seque
                           UserWarning, stacklevel=2)
     x, best, hist = cmaes(loss_of, x0, sigma0=sigma0, iterations=iterations, popsize=popsize, seed=seed, log=log)
     g = with_fit(genome, values_of(x))
-    loss, metrics = evaluate(project, g, targets, seeds)
+    loss, metrics = evaluate(project, g, targets, seeds, conditions)
     return FitResult(values_of(x), loss, g, metrics, hist, J, report)

@@ -14,6 +14,15 @@ Generated from the docstrings of the installed package.
    :members: compile_plan_to_schedule, compile_plan_to_project
 ```
 
+## Fitting and studies
+```{eval-rst}
+.. automodule:: neurogenesis.fitting
+   :members: fit, evaluate, jacobian, identifiability_report, in_condition, register_metric, FitResult, HeldOutError
+
+.. automodule:: neurogenesis.study
+   :members: Study, StudyError, format_test
+```
+
 ## Projects, Params and stages
 ```{eval-rst}
 .. automodule:: neurogenesis.project.io

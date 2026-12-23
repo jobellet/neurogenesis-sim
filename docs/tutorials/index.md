@@ -17,6 +17,7 @@ Each tutorial runs on a laptop CPU in a few minutes. Set `JAX_PLATFORMS=cpu` if 
 | 11 | {doc}`desktop-apps` | the macOS, Windows and Linux apps |
 | 12 | {doc}`fitting-validation` | fitting `Fit` params to data, semi-supervised and Pareto evolution, validation assays, the module registry |
 | 13 | {doc}`connectome-data` | connectome manifests, downloads and streaming import |
+| 14 | {doc}`studies` | a plan in a file, held-out data, one test, a log of every run |
 
 ```{toctree}
 :hidden:
@@ -34,6 +35,7 @@ viewer
 desktop-apps
 fitting-validation
 connectome-data
+studies
 ```
 
 ```{admonition} Interactive Colab Notebooks

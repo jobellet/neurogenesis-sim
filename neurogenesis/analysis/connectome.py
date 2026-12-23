@@ -208,7 +208,7 @@ def directed_simplices(pre, post, n: Optional[int] = None, max_dim: int = 7,
 
 
 def weight_distribution(pre, post, weight, n: Optional[int] = None, sign: int = 1) -> Dict[str, float]:
-    """Distribution of connection strengths |w| (toolbox units) of the excitatory (`sign` 1) or inhibitory (-1)
+    """Distribution of connection strengths `|w|` (toolbox units) of the excitatory (`sign` 1) or inhibitory (-1)
     connections. The strength of a connection is the summed weight of all synapses from i to j; self-connections and sums
     of the other sign or zero are left out. Strengths of cortical connections are close to log-normal, with a few strong ones
     that carry much of the total (Song et al. 2005, PLoS Biol).

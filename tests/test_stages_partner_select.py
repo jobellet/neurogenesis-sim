@@ -1,6 +1,7 @@
 import copy
 
 import numpy as np
+import pytest
 
 from neurogenesis.stages.partner import PartnerSelectStage
 from neurogenesis.tissue import Tissue, SparseConnectivity
@@ -60,3 +61,41 @@ def test_cost_linear():
     b1, o1 = PartnerSelectStage.cost(100, 1000, {})
     b2, o2 = PartnerSelectStage.cost(200, 2000, {})
     assert b2 == 2 * b1 and o2 == 2 * o1
+
+
+PROFILE = {"id": "two", "transmitters": ["glutamate", "gaba"],
+           "receptors": [{"name": "classic"}, {"name": "ampa", "transmitter": "glutamate"},
+                         {"name": "gaba_a", "transmitter": "gaba", "sign": -1}]}
+
+
+def _with_receptors(n=60):
+    """Even cells release glutamate, odd cells GABA; the first half expresses AMPA, the second half GABA-A receptors."""
+    t = _tissue(n)
+    t.transmitter = np.where(np.arange(n) % 2 == 0, 1, 2).astype(np.int8)
+    rex = np.zeros((n, 3), np.float32)
+    rex[:, 0] = 1.0                                          # the classic receptor binds no transmitter: no match
+    rex[: n // 2, 1], rex[n // 2:, 2] = 0.5, 2.0
+    t.receptor_expression = rex
+    return t
+
+
+def test_transmitter_receptor_match():
+    n = 60
+    c = _run(_with_receptors(n), {"profile": PROFILE}).connectivity
+    all_pairs = _with_receptors(n).connectivity
+    match = lambda c: (c.pre % 2 == 0) == (c.post < n // 2)
+    assert np.all(match(c)) and len(c.pre) == match(all_pairs).sum()
+    leaky = _run(_with_receptors(n), {"profile": PROFILE, "unmatched": 0.25}).connectivity
+    assert match(leaky).sum() == match(all_pairs).sum()
+    assert abs((~match(leaky)).sum() / (~match(all_pairs)).sum() - 0.25) < 0.05
+    high = _run(_with_receptors(n), {"profile": PROFILE, "min_level": 1.0}).connectivity
+    assert np.all((high.pre % 2 == 1) & (high.post >= n // 2))          # AMPA level 0.5 is below the minimum
+
+
+def test_transmitter_receptor_match_combines_with_channels_and_checks_its_input():
+    t = _with_receptors()
+    c = _run(t, {"profile": PROFILE, "compat": [[1, 0], [0, 0]]}).connectivity
+    assert len(c.pre) and np.all((c.pre % 2 == 0) & (c.post % 2 == 0) & (c.post < 30))
+    with pytest.raises(ValueError, match="express_receptors"):
+        _run(_tissue(6), {"profile": PROFILE})
+    assert PartnerSelectStage.cost(10, 100, {"profile": PROFILE})[0] > PartnerSelectStage.cost(10, 100, {})[0]

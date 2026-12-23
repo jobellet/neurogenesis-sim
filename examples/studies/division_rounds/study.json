@@ -1,0 +1,106 @@
+{
+ "format": "neurogenesis-study/1",
+ "id": "division_rounds",
+ "version": 1,
+ "date": "2026-12-22",
+ "question": "Does one division probability, the same in both rounds, explain the number of cells?",
+ "decision": "The probability is fitted to the cell count after both rounds. Yes, if the model then gives the held-out counts of tissues with one round blocked within 6 cells; no, if it misses either of them.",
+ "project": "project.json",
+ "processes": [
+  {
+   "name": "division of progenitors",
+   "source": "synthetic data (make_data.py)",
+   "included": true
+  },
+  {
+   "name": "a different division probability in each round",
+   "source": "synthetic data (make_data.py)",
+   "included": false,
+   "reason": "it is the alternative that the question tests"
+  },
+  {
+   "name": "cell death",
+   "source": "synthetic data (make_data.py)",
+   "included": false,
+   "reason": "the synthetic tissue has none"
+  }
+ ],
+ "parameters": {
+  "progenitors.N": {
+   "status": "assumed",
+   "quantity": "number of founder cells",
+   "note": "the size of the synthetic tissue"
+  },
+  "geometry.box": {
+   "status": "assumed",
+   "quantity": "size and place of the tissue (arbitrary units)",
+   "note": "cell counts do not depend on it"
+  },
+  "round*.prob": {
+   "status": "fitted",
+   "quantity": "probability that a progenitor divides in one round"
+  }
+ },
+ "datasets": [
+  {
+   "id": "synthetic counts",
+   "source": "make_data.py, seeds 900-919",
+   "licence": "MIT (made by this repository)"
+  }
+ ],
+ "conditions": {
+  "first_round_only": {
+   "description": "the second round is blocked",
+   "skip": [
+    "round2"
+   ]
+  },
+  "second_round_only": {
+   "description": "the first round is blocked",
+   "skip": [
+    "round1"
+   ]
+  }
+ },
+ "fit": {
+  "targets": [
+   {
+    "metric": "cell_count",
+    "value": 205.7,
+    "scale": 5
+   }
+  ],
+  "seeds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7
+  ],
+  "iterations": 12,
+  "optimiser_seed": 0
+ },
+ "test": {
+  "targets": {
+   "file": "held_out.json",
+   "sha256": "16141314a8e49683036592227ad1256af18515b2d75988de34b8dfccec898925"
+  },
+  "seeds": [
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109
+  ]
+ },
+ "pilots": [],
+ "changes": []
+}

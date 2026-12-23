@@ -1,0 +1,13 @@
+{
+ "version": "1.0.0",
+ "geometry": {"box": {"type": "Box", "center": [0.5, 0.5, 0.5], "size": [1.0, 1.0, 1.0]}},
+ "fields": {},
+ "genome": {},
+ "plugins": [],
+ "metadata": {},
+ "schedule": [
+  {"name": "progenitors", "operator": "seed_cells", "params": {"N": 100, "geometry": "box"}},
+  {"name": "round1", "operator": "proliferate", "params": {"prob": {"target": "p_divide", "init": 0.5, "lo": 0.0, "hi": 1.0}}},
+  {"name": "round2", "operator": "proliferate", "params": {"prob": {"target": "p_divide", "init": 0.5, "lo": 0.0, "hi": 1.0}}}
+ ]
+}

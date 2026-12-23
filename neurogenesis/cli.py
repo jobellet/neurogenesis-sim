@@ -9,6 +9,7 @@ Usage:
   python -m neurogenesis estimate --project project.json
   python -m neurogenesis fit --project project.json --targets targets.json --out genome.json
   python -m neurogenesis validate module.json
+  python -m neurogenesis study check study.json
   python -m neurogenesis install module.json
   python -m neurogenesis data fetch <dataset_id> --target <dir>
   python -m neurogenesis profile check --all
@@ -185,6 +186,43 @@ def cmd_validate(args: argparse.Namespace) -> None:
     for r in results:
         print(f"{'PASS' if r['ok'] else 'FAIL'}  {r['name']}: pass fraction {r['pass_fraction']:.2f}, values {r['values']}")
     if any(not r["ok"] for r in results):
+        raise SystemExit(1)
+
+
+def cmd_study(args: argparse.Namespace) -> None:
+    """Checks and runs a study file (docs/tutorials/studies.md); exit status 1 when the plan or a rule stops it."""
+    from .fitting import HeldOutError
+    from .study import Study, StudyError, format_test
+    progress = lambda h: print(f"  iteration {h['iteration']:3d}  best loss {h['best']:.4g}")
+    try:
+        study = Study.load(args.study)
+        if args.study_command == "check":
+            problems, notices = study.check()
+            committed, why = study._committed()
+            for x in problems:
+                print(f"PROBLEM  {x}")
+            for x in notices + ([] if committed else why):
+                print(f"note     {x}")
+            print(f"{'FAIL' if problems else 'ok'}: {study.plan.get('id')}, version {study.plan.get('version')}, "
+                  f"{len(study.log())} runs so far")
+            if problems:
+                raise SystemExit(1)
+        elif args.study_command == "log":
+            for r in study.log():
+                print(f"{r['run']:4d}  {r['time']}  {r['kind']:6s} v{r['version']}  {r['mode']:12s} {r['status']:11s} "
+                      f"commit {(r['commit'] or '-')[:8]}  seeds {r['seeds']}  {json.dumps(r.get('result', r.get('error', '')))}")
+        elif args.study_command == "test":
+            print(format_test(study.test(exploratory=args.exploratory)))
+        else:
+            if args.study_command == "pilot":
+                r = study.pilot([int(s) for s in args.seeds.split(",")], args.iterations, progress)
+            else:
+                r = study.fit(exploratory=args.exploratory, progress=progress)
+            for k, v in r.values.items():
+                print(f"{k} = {v:.6g}")
+            print(f"loss {r.loss:.4g}; run {study.log()[-1]['run']} in {study.runs}")
+    except (StudyError, HeldOutError) as exc:
+        print(f"refused: {exc}")
         raise SystemExit(1)
 
 
@@ -479,6 +517,22 @@ def main() -> None:
     p_val.add_argument("module", help="module JSON")
     p_val.add_argument("--assays", help="JSON list of assays to run instead of the module's own")
     p_val.set_defaults(func=cmd_validate)
+
+    p_stu = subparsers.add_parser("study", help="Studies: check a plan, run its fit and its one held-out test, show the log")
+    stu_sub = p_stu.add_subparsers(dest="study_command", required=True)
+    for name, text in (("check", "Check the plan: provenance, fit and test sets, seeds, hashes"),
+                       ("pilot", "Try the fit on seeds that are not used later"),
+                       ("fit", "Fit to the fit set (the plan must be committed)"),
+                       ("test", "Measure the held-out targets, once per version of the plan"),
+                       ("log", "List the runs")):
+        q = stu_sub.add_parser(name, help=text)
+        q.add_argument("study", help="study JSON")
+        if name == "pilot":
+            q.add_argument("--seeds", required=True, help="development seeds (comma-separated)")
+            q.add_argument("--iterations", type=int, help="default: as in the plan")
+        if name in ("fit", "test"):
+            q.add_argument("--exploratory", action="store_true", help="run without a committed plan; the result is marked")
+        q.set_defaults(func=cmd_study)
 
     p_ins = subparsers.add_parser("install", help="Install a module into the local catalogue")
     p_ins.add_argument("module", help="module JSON")

@@ -121,8 +121,8 @@ def read_nwb(path: Union[str, Path], start: Optional[float] = None, stop: Option
 
 
 def from_neo(source, segment: int = 0) -> Recording:
-    """The spike trains of a neo `Segment`, of one segment of a `Block`, or of a list of `SpikeTrain`s. `units` holds the
-    annotations that every train has, `events` the times of the segment's `Event`s, by name. The window is the span common to
+    """The spike trains of a neo `Segment`, of one segment of a `Block`, or of a list of `SpikeTrain` objects. `units` holds the
+    annotations that every train has, `events` the times of the segment's `Event` objects, by name. The window is the span common to
     all trains."""
     if hasattr(source, "segments"):
         source = source.segments[segment]

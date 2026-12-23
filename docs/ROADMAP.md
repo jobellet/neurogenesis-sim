@@ -224,7 +224,7 @@ Each task gives: **goal, deliverables, interfaces, acceptance tests, dependencie
 | C8 | done: guidance rules as a stage; dense only up to 2048 cells per side, sparse cell-list search above (every probability rule with a per-pair form, see D2); errors on missing guidance; `expression_gradient` target rule (target map from named graded expression columns, per axis gain and sign, min-max or raw levels; dense and sparse); `ligand_matching` target rule (receptor–ligand countergradients, ligand from target expression or an analytic profile, absolute set-point balance blended with relative rank matching for competition between axons; streamed growth ranks over the whole projection) |
 | C9 | done: `place_by_hand`, `connect_by_hand` (index lists, dense matrices up to 2048 cells, connection rules by region / type / expression with probability, distance and velocity) |
 | C10 | done: `prune` by weight and by coactivity (activity criterion), `scale` to a target sum with a `rate` |
-| C11 | done: `lif_int` run with Poisson drivers, injected spikes, spontaneous waves or motor twitches with sensory feedback, then STDP, Hebbian or three-factor plasticity (follow with `prune`) |
+| C11 | done: `lif_int` run with Poisson drivers, injected spikes, spontaneous waves or motor twitches with sensory feedback, then STDP, Hebbian or three-factor plasticity, optional pruning on the same activity, any neuron model |
 | C12 | done: one factor for all delays, or for synapses selected by length, regions or presynaptic activity |
 | C13 | done: `freeze` validates and compiles (optionally writes JSON / NGB1); `develop(project, genome, seed)` |
 
@@ -288,7 +288,7 @@ sources, listed below the table.
 | C17 | done: `choice_point` in `neurogenesis/stages/fasciculation.py`, receptor switch in geometry/field & waypoint routing |
 | C19 | done: `contacts` distributions, weight scaling or `split` into one synapse per contact; `placement` of contacts on arbor compartments (`post_node`, `dendritic_distance`) in given fractions and distance ranges; tests `tests/test_stages_boutons.py` (compartment fractions, about 40 contacts per axon initial segment) |
 | C24 | done: `tissue_expand` in `neurogenesis/stages/expansion.py`, dilation by `1 + kappa * N_new / N_total` about a centre along chosen axes; optional delay recompute |
-| C18 | done: `partner_select` in `neurogenesis/stages/partner.py` (#89) |
+| C18 | done: `partner_select` in `neurogenesis/stages/partner.py` (#89), with the transmitter–receptor match (P2) |
 | C27 | done: `secrete_cue` and `CueField` in `neurogenesis/stages/guidance.py` / `fields/maps.py`; `grow_arbors` `guidance` (several cues, receptor gains from expression, unit or relative sensing) and two-phase growth (`target_field`, `arbor_*`, `confine_to_target`); tests `tests/test_cell_cues.py` |
 | C28 | done: `random_projection` (`neurogenesis/stages/projection.py`, optional fixed `plastic` mask), `BTSPRule` and `ConsolidationRule` (`neurogenesis/spiking/plasticity.py`); tests `tests/test_convergence_and_synaptic_rules.py` |
 | C29 | done: model `active_dendrite` (`neurogenesis/spiking/models/active_dendrite.py`: NMDA-like component with magnesium block, plateau potentials with a refractory period), `CaptureSignal` and `run_plastic` (`neurogenesis/spiking/plasticity.py`: the cells' own plateaus drive `BTSPRule`, the capture signal gates `ConsolidationRule`); tests `tests/test_active_dendrite.py`. One dendritic compartment per cell: no branch-specific effects |
@@ -794,7 +794,9 @@ licence and citation.
   shaped by p2A because the P4 3D annotation does not delineate the dLGN). Gene-expression grids: `neurogenesis.data.expression`
   (`expression_field` with missing voxels, smoothing and scaling; registration by boxes or landmarks, also between the atlases
   of two ages, with `Transformed` fields). Linear maps only: no deformable registration. Tested on synthetic grids in the
-  atlas file formats; not yet run on a downloaded grid (the Allen API was overloaded on 2026-12-22).
+  atlas file formats, and read on 2026-12-22 with one downloaded grid, *Gbx2* at P4 (section data set 100092563, 160 µm
+  voxels, 47 % of them not measured), in the frame of the P4 annotation: mean expression energy 2.04 in the alar plate of p2
+  (alar thalamus), 3.34 in that of p1 and 0.27 in that of p3, against 0.40 over all annotated voxels.
 
 **J9. Recordings as fit targets.** Spike data from NWB (pynwb units tables) and neo spike trains, reduced to target
 statistics (rates, CV, correlations, PSTHs) for `Fit` Params (E2) and validation (E4).

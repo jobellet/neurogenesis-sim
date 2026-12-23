@@ -114,7 +114,8 @@ ones). Reference neocortical profile: `examples/profiles/cell_cycle_clock.json`.
 | `tangential` | False | (per cell) remove the component of `direction` along the radial vector from `target`, so cells move perpendicular to it (tangential migration) |
 
 Limits: deterministic (no random motion). Tangential steps are straight, so they drift outwards by O(speed²/r) per
-step. **Not implemented:** the inside-out layering test case as a test of `migrate` alone.
+step. `migrate` alone builds inside-out layers (Rakic 1974, Science): with `target_layer: "birth_stage + 1"`, cohorts that
+start one after the other pass the settled cells and stop above them (`tests/test_stages_migration.py`).
 
 **`sort` (C5).** Two modes, run in this order when both are given; with neither, a no-op.
 - **Ordering:** reassigns the cells' coordinates along `axis` so that their order along it follows `key`
@@ -272,10 +273,14 @@ rule of `neurogenesis.spiking.plasticity` once to the weights. Dead cells are co
 | `spikes` | none | a (ticks, N) spike raster used instead of simulating |
 | `waves` | none | spontaneous waves: `sources` (cell ids or points), `speed` (space units per tick), `interval`, `duration` (ticks), `amplitude` (current), `cells` (`{region, cell_type}`: the cells the waves reach; default all), `radius` (the wave stops at this distance from its source: a wave domain, Feller et al. 1997, Neuron; default unlimited) |
 | `twitches` | none | motor twitches with sensory feedback: `motor_cells`, `sensory_cells`, `interval`, `duration`, `amplitude`, feedback `delay` and `gain` |
+| `prune` | none | remove synapses at the end of the stage: the params of `prune` (`threshold`, and `min_coactivity` with `window`), applied to the new weights and to the activity just simulated |
+| `model` | `"lif_int"` | neuron model of the simulation (`two_compartment`, `hh`, `active_dendrite`, `hh_table`, or one you registered; `docs/NEURON_MODELS.md`); `ext_current`, wave and twitch amplitudes are in that model's input units |
 | `record` | false | keep the (ticks, N) spike raster on the tissue (`_activity_spikes`, in memory only) for `competitive_elimination` |
 
-Without `rule` the stage is a no-op . Limits: plasticity acts on magnitudes and keeps synapse signs; weights
-are cast to integers. The three-factor eligibility counts arrivals that coincide with a postsynaptic spike in the same tick. **Not implemented:** pruning inside the stage (follow with `prune`), other neuron models.
+Without `rule` the stage is a no-op (also `prune`). Limits: plasticity acts on magnitudes and keeps synapse signs; weights
+are cast to integers. The three-factor eligibility counts arrivals that coincide with a postsynaptic spike in the same tick.
+Every rule reads spike times only: a rule that needs the membrane potential or plateaus runs in `run_plastic`
+(`neurogenesis.spiking.plasticity`).
 
 **`stochastic_wiring` (C8, `neurogenesis/stages/stochastic_wiring.py`).** Remodels a projection `src->dst` by a
 Markov chain over synapse units (Koulakov & Tsigankov 2004, BMC Neurosci; Tsigankov & Koulakov 2006, J Comput
@@ -296,12 +301,15 @@ target kernel width `a`, neighbours within 4a, `scaling` default 10⁴ / N_dst).
 | `weight_unit`, `w_clip` | 100, 2047 | weight per unit, clip |
 | `conduction_velocity`, `max_delay` | 1, 255 | delays of the new synapses |
 | `bounds_min`, `bounds_size` | cells' bounding box | local frame per region name |
+| `jump_radius` | 0 (anywhere) | an axon that has units adds one only on a target within this distance (local frame of the target region) of a target it innervates: it spreads step by step instead of jumping |
+| `label_noise` | 0 | relative Gaussian error of every label, one draw per cell and label (0.1 = 10 %), never below 0 |
 
 Existing src → dst synapses are the initial state (one unit each) and are replaced; other synapses are kept. All
 random numbers come from the stage's NumPy stream, so the result is the same with or without Numba (optional extra
 `fast`; without it the chain runs in pure Python, for small tissues only). Limits: with activity the source
 correlation table is dense (at most 4096 source cells); time O(steps × K × max_connections) with K target neighbours
-within 4a. **Not implemented:** local jumps (axons restricted near their current position), noise in the labels.
+within 4a, plus the targets within `jump_radius`. Proposals out of reach are dropped, so a small `jump_radius` needs more
+steps for the same number of changes.
 
 **`competitive_elimination` (C22, `neurogenesis/stages/competition.py`).** Competitive synapse elimination (Willshaw
 1981, Proc R Soc Lond B; Gouzé, Lasry & Changeux 1983, Biol Cybern; Balice-Gordon & Lichtman 1994, Nature). Each
@@ -318,8 +326,10 @@ Differs from `prune` (absolute weight or coactivity thresholds).
 `compat[i][j]` (a `Param` matrix, pre channel i × post channel j, clipped to [0, 1]). A cell's channel is its
 `cell_type` (default), the argmax of its expression (`channels: "expression"`) or an explicit per-cell list; channels
 outside the matrix are kept. Filters synapses from `grow_axons`, `arbor_synapses` or `connect_by_hand`; an identity
-matrix reproduces the `identity_expression` rule. Neutral: no `compat` = no-op. Cost O(E). Transmitter–receptor
-matching (P2) is not implemented.
+matrix reproduces the `identity_expression` rule. With a pharmacology `profile` (P2), a synapse whose target expresses no
+receptor (above `min_level`, 0) for any transmitter that its source releases survives only with the extra factor
+`unmatched` (0): run `set_transmitters` and `express_receptors` before it, `assign_receptors` after it. Neutral: no
+`compat` and no `profile` = no-op. Cost O(E).
 
 **`bilinear_select` (C25, `neurogenesis/stages/partner.py`).** Keeps a candidate synapse i → j with probability
 sigmoid(`gain` · x_iᵀ A Bᵀ x_j + `bias`), x the cells' expression vectors: the low-rank bilinear model of the genetic
@@ -452,8 +462,8 @@ cell unless `expected_nodes` is given.
 
 ## Pharmacology (P1–P3, `neurogenesis/pharmacology.py`, `neurogenesis/stages/pharmacology.py`)
 A **profile** (JSON: `id`, `transmitters` (at most 7, bit k of `Tissue.transmitter`), `receptors`) maps each receptor
-class (the value of a synapse's `receptor_class`) to a `transmitter`, a `sign` (+1, −1 or `"pre"`: the weight keeps
-its sign), a `gain` (number or `Param`), optional `reversal_mV`, `tau_ms` (recorded for conductance models) and
+class (the value of a synapse's `receptor_class`) to a `transmitter`, a `sign` (+1, −1, `"pre"`: the weight keeps
+its sign, or `"invert"`: the opposite of the presynaptic cell's sign), a `gain` (number or `Param`), optional `reversal_mV`, `tau_ms` (recorded for conductance models) and
 `contexts` (`{context: {sign, gain}}`, e.g. depolarising GABA-A in immature neurons, Ben-Ari 2002, Nat Rev Neurosci).
 `load_profile` takes a dict, a path, or an id searched in `$NEUROGENESIS_PROFILES` and `./profiles/`. The default
 profile (one classic receptor, sign `"pre"`) changes no weight, so existing networks keep their fingerprints. An
@@ -495,7 +505,8 @@ example profile with cited entries is in `examples/profiles/example_receptors.js
   `examples/profiles/transporter_switch.json`.
 Conditions use the variables of `differentiate` conditions. Each stage without its params (`rules` / `profile`) is a
 no-op. Conductance-based synapses (P4) are in the spiking models (`docs/NEURON_MODELS.md`) and neuromodulation (P5) is
-the `neuromodulate` stage below. **Not implemented:** the legacy `receptor_sign` rule is not re-expressed as a profile.
+the `neuromodulate` stage below. The `receptor_sign` weight rule of the body plans is the built-in profile
+`"receptor_sign"`: a synapse of class 1 (`inverting`, sign `"invert"`) acts against the sign of its presynaptic cell.
 
 ## Neuromodulation and dendrites (P5, N5, `neurogenesis/neuromodulation.py`, `neurogenesis/dendritic.py`)
 
