@@ -106,7 +106,8 @@ def to_navis(store: ArborStore, cell: int):
     s = store.select_cells([cell])
     table = pandas.DataFrame(dict(node_id=np.arange(s.n_nodes), label=s.compartment.astype(int), x=s.xyz[:, 0], y=s.xyz[:, 1],
                                   z=s.xyz[:, 2], radius=s.radius, parent_id=s.parent))
-    return navis.Skeleton(table, id=int(cell))
+    skeleton = navis.Skeleton if hasattr(navis, "Skeleton") else navis.TreeNeuron    # the name before navis 2
+    return skeleton(table, id=int(cell))
 
 
 def read_morphologies(paths: Iterable[Union[str, Path]], units: Optional[Dict[str, Any]] = None,
