@@ -1,0 +1,18 @@
+{
+ "targets": [
+  {
+   "name": "cells, first round only",
+   "metric": "cell_count",
+   "condition": "first_round_only",
+   "value": 159.3,
+   "scale": 6
+  },
+  {
+   "name": "cells, second round only",
+   "metric": "cell_count",
+   "condition": "second_round_only",
+   "value": 128.9,
+   "scale": 6
+  }
+ ]
+}

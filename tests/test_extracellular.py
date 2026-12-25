@@ -290,3 +290,145 @@ def test_csd_coherence_single_loop_and_cancelling_loops():
     two[20], two[40], two[60] = -1.0, 2.0, -1.0                     # sink, source, sink: a quadrupole
     q = ex.csd_current_centre(two, z, dz_m=1.0)
     assert q["coherence"][0] < 1e-9 and q["balance"][0] == pytest.approx(0.0)
+
+
+def _homogeneous_potential(r0, e, R, sigma):
+    """Potential at e (on the surface) of a unit point source at r0 in a homogeneous sphere, up to a constant, in closed form
+    (generating functions of the Legendre polynomials)."""
+    t = np.linalg.norm(r0) / R
+    x = r0 @ e / (np.linalg.norm(r0) * R)
+    d = np.sqrt(1 - 2 * x * t + t * t)
+    return (2 / d + np.log(2 / (1 - x * t + d))) / (4 * np.pi * sigma * R)
+
+
+def test_eeg_homogeneous_sphere_matches_the_closed_form():
+    R, sigma, h = 0.09, 0.3, 1e-7
+    rng = np.random.default_rng(1)
+    r0 = rng.normal(size=(5, 3))
+    r0 *= (np.array([0.01, 0.03, 0.05, 0.07, 0.084]) / np.linalg.norm(r0, axis=1))[:, None]
+    q = rng.normal(size=(5, 3))
+    e = rng.normal(size=(12, 3))
+    e *= R / np.linalg.norm(e, axis=1, keepdims=True)
+    want = np.array([[(_homogeneous_potential(p + h * o, s, R, sigma) - _homogeneous_potential(p - h * o, s, R, sigma)) / (2 * h)
+                      for p, o in zip(r0, q)] for s in e])
+    np.testing.assert_allclose(ex.sphere_eeg_lead_field(r0, q, e, [R], [sigma]), want, rtol=1e-5, atol=1e-7 * np.abs(want).max())
+    same = ex.sphere_eeg_lead_field(r0, q, 2 * e, [0.085, 0.087, R], [sigma] * 3)        # shells of one conductivity are one sphere
+    np.testing.assert_allclose(same, want, rtol=1e-5, atol=1e-7 * np.abs(want).max())
+    centre = ex.sphere_eeg_lead_field([[0, 0, 0]], [[0, 0, 2.0]], e, [R], [sigma])[:, 0]
+    np.testing.assert_allclose(centre, 3 * 2.0 * e[:, 2] / R / (4 * np.pi * sigma * R ** 2), rtol=1e-9)
+
+
+def test_eeg_shell_factors_solve_the_boundary_conditions():
+    """The recursion equals a dense solve of continuity of potential and current at every interface."""
+    radii, sigma = np.array([0.079, 0.080, 0.085, 0.090]) / 0.09, np.array([0.3, 1.5, 0.015, 0.3])
+    for n in (1, 2, 5, 12, 25):
+        k = len(radii)
+        a, rhs = np.zeros((2 * k - 1, 2 * k - 1)), np.zeros(2 * k - 1)          # unknowns A_1 .. A_k, B_2 .. B_k (B_1 = 1)
+        up = lambda j, r: (r ** n, n * r ** (n - 1) * sigma[j])
+        dn = lambda j, r: (r ** -(n + 1.0), -(n + 1) * r ** -(n + 2.0) * sigma[j])
+        for j in range(k - 1):
+            for row, (value) in enumerate(zip(up(j, radii[j]), dn(j, radii[j]), up(j + 1, radii[j]), dn(j + 1, radii[j]))):
+                i = 2 * j + row
+                a[i, j], a[i, j + 1], a[i, k + j] = value[0], -value[2], -value[3]
+                if j:
+                    a[i, k + j - 1] = value[1]
+                else:
+                    rhs[i] = -value[1]
+        a[-1, k - 1], a[-1, -1] = up(k - 1, 1.0)[1], dn(k - 1, 1.0)[1]
+        sol = np.linalg.solve(a / np.abs(a).max(1, keepdims=True), rhs / np.abs(a).max(1))
+        assert ex._shell_factors(float(n), radii, sigma) == pytest.approx(sol[k - 1] + sol[-1], rel=1e-6)
+
+
+def test_eeg_head_model_properties():
+    angle = np.radians(np.concatenate([np.arange(0, 20, 0.5), np.arange(20, 181, 5)]))
+    e = 0.09 * np.stack([np.sin(angle), 0 * angle, np.cos(angle)], 1)
+    r0 = np.array([[0, 0, 0.07], [0, 0, 0.07], [0, 0, 0.078]])
+    q = np.array([[0, 0, 1.0], [1.0, 0, 0], [0, 0, 1.0]])
+    head = ex.sphere_eeg_lead_field(r0, q, e)
+    bare = ex.sphere_eeg_lead_field(r0, q, e, [0.09], [0.3])
+    # the skull attenuates the peak and blurs it: the potential falls to half its peak at a larger angle
+    assert np.all(np.abs(head).max(0) < 0.5 * np.abs(bare).max(0))
+    half = lambda v: angle[np.argmax(v < 0.5 * v[0])]
+    assert half(head[:, 0]) > 1.4 * half(bare[:, 0]) and half(head[:, 2]) > 1.4 * half(bare[:, 2])
+    assert np.abs(head[:, 0]).max() > np.abs(head[:, 1]).max()                           # radial above tangential
+    assert np.all(ex.sphere_lead_field(r0[:1], q[:1], 1.2 * e, e / 0.09) < 1e-20)        # and silent in MEG
+    ref = ex.sphere_eeg_lead_field(r0, q, e, average_reference=True)
+    np.testing.assert_allclose(ref, head - head.mean(0), atol=1e-12)
+    old = ex._BLOCK
+    try:
+        ex._BLOCK = 60
+        np.testing.assert_allclose(ex.sphere_eeg_lead_field(r0[:2], q[:2], e), head[:, :2], rtol=1e-6)
+    finally:
+        ex._BLOCK = old
+    with pytest.raises(ValueError, match="innermost"):
+        ex.sphere_eeg_lead_field([[0, 0, 0.0795]], [[0, 0, 1]], e)
+    with pytest.raises(ValueError, match="increase"):
+        ex.sphere_eeg_lead_field(r0, q, e, [0.09, 0.08], [1, 1])
+
+
+def _random_store(cells=3, nodes=40, seed=0):
+    from neurogenesis.arbors import ArborStore
+    rng = np.random.default_rng(seed)
+    xyz, par, comp, cell = [], [], [], []
+    for c in range(cells):
+        base = len(par)
+        for i in range(nodes):
+            p = -1 if i == 0 else base + int(rng.integers(0, i))
+            xyz.append(np.array([c * 100.0, 0, 0]) if i == 0 else xyz[p] + rng.normal(size=3) * 10)
+            par.append(p)
+            comp.append(1 if i == 0 else 3)
+            cell.append(c)
+    return ArborStore(np.array(xyz), np.where(np.array(par) < 0, 6.0, 0.6), par, comp, cell)
+
+
+def test_arbor_dipoles_equal_one_solve_per_input():
+    s = _random_store()
+    for freq in (0.0, 40.0):
+        direct = ex.tree_currents(s.xyz.astype(float) * 1e-6, s.radius.astype(float) * 1e-6, s.parent, np.eye(s.n_nodes), freq_hz=freq)
+        np.testing.assert_allclose(ex.arbor_dipoles(s, 1e-6, freq_hz=freq), direct["dipole"], rtol=1e-8, atol=1e-16)
+    axon = s.compartment.copy()
+    sub = np.flatnonzero((s.parent == 0))[0]
+    axon[sub] = 2                                                       # a whole subtree hangs on an axon node
+    from neurogenesis.arbors import ArborStore
+    cut = ArborStore(s.xyz, s.radius, s.parent, axon, s.cell)
+    below = np.zeros(s.n_nodes, bool)
+    for i in range(s.n_nodes):
+        below[i] = i == sub or (s.parent[i] >= 0 and below[s.parent[i]])
+    d = ex.arbor_dipoles(cut, 1e-6)
+    assert np.all(d[below] == 0)
+    np.testing.assert_allclose(d[~below], ex.arbor_dipoles(cut.take(~below), 1e-6), rtol=1e-10)
+
+
+def test_arbor_synaptic_dipoles_over_time():
+    from neurogenesis.tissue import SparseConnectivity
+    s = _random_store()
+    unit = ex.arbor_dipoles(s, 1e-6)
+    c = SparseConnectivity(np.array([0, 0, 1], np.int32), np.array([1, 2, 2], np.int32), np.array([10, -4, 6], np.int32),
+                           np.array([1, 3, 2], np.int32), post_node=np.array([55, 100, -1], np.int32))
+    m = ex.arbor_synaptic_dipoles([5], [0], c, s, 1e-6, n_cells=4, ticks=40, tau_ms=8.0, current_per_weight=1e-12)
+    assert m.shape == (40, 4, 3) and np.all(m[:, [0, 3]] == 0) and np.all(m[:7, 1] == 0)
+    np.testing.assert_allclose(m[7, 1], 10e-12 * unit[55], rtol=1e-5)          # delay 1 + latency 1
+    np.testing.assert_allclose(m[17, 2], -4e-12 * unit[100] * np.exp(-8 / 8.0), rtol=1e-5)
+    m = ex.arbor_synaptic_dipoles([5], [1], c, s, 1e-6, n_cells=3, ticks=12, current_per_weight=1e-12)
+    np.testing.assert_allclose(m[8, 2], 6e-12 * unit[80], rtol=1e-5)          # no node: the root of cell 2
+    c.post_node = np.array([5, 100, -1], np.int32)
+    with pytest.raises(ValueError, match="another cell"):
+        ex.arbor_synaptic_dipoles([5], [0], c, s, 1e-6, n_cells=3, ticks=10)
+
+
+def test_aligned_arbors_add_and_symmetric_arbors_cancel():
+    """Grown cells: dendrites that all climb give an open field, dendrites in every direction a closed one."""
+    from neurogenesis.arbors import ArborStore
+    def cell(directions):
+        xyz, par = [np.zeros(3)], [-1]
+        for d in np.asarray(directions, float):
+            p = 0
+            for k in range(1, 21):
+                xyz.append(d * k * 10.0)
+                par.append(p)
+                p = len(par) - 1
+        return ArborStore(np.array(xyz), np.where(np.array(par) < 0, 6.0, 0.5), par, np.where(np.array(par) < 0, 1, 3), np.zeros(len(par)))
+    up, star = cell([[0, 0, 1]]), cell(np.concatenate([np.eye(3), -np.eye(3)]))
+    away = lambda s: ex.arbor_dipoles(s, 1e-6)[s.compartment == 3].mean(0)
+    assert np.linalg.norm(away(star)) < 1e-6 * np.linalg.norm(away(up))
+    assert away(up)[2] < 0                                             # current enters far out and flows down to the soma

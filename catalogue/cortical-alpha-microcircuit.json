@@ -128,11 +128,9 @@
   "provenance": {
     "authors": [
       {
-        "name": "Neurogenesis Discovery Team",
-        "orcid": "0000-0002-1825-0097"
+        "name": "Neurogenesis Discovery Team"
       }
     ],
-    "doi": "10.1101/2026.01.01.123456",
     "license": "CC-BY-4.0"
   },
   "validation": {

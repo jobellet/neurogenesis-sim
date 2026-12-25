@@ -386,7 +386,11 @@ def _sync_builtin_metrics():
 _sync_builtin_metrics()
 
 
-def extract_fitting_targets(tissue: Tissue, info: Optional[Dict[str, Any]] = None, columns: Optional[np.ndarray] = None, min_synapses: int = 1) -> List[Dict[str, Any]]:
+def extract_fitting_targets(tissue: Tissue, info: Optional[Dict[str, Any]] = None, columns: Optional[np.ndarray] = None, min_synapses: int = 1, network: bool = False) -> List[Dict[str, Any]]:
+    """Target dicts for `neurogenesis.fitting` from an imported tissue: cell counts per type, synapse counts and mean
+    in-degrees per type pair (pairs with at least `min_synapses`), column fractions with `columns` (centres).
+    `network=True` adds the statistics of the whole graph (`NETWORK_STATISTICS`: reciprocity, degree skewness, spread of the
+    connection strengths, feed-forward triangles), which cell counts and type-to-type counts do not fix."""
     targets = []
     
     types = np.unique(tissue.cell_type[tissue.alive])
@@ -451,7 +455,33 @@ def extract_fitting_targets(tissue: Tissue, info: Optional[Dict[str, Any]] = Non
                     "scale": max(0.05, 0.2 * frac)
                 })
                 
+    if network:
+        for name, options, scale in NETWORK_STATISTICS:
+            value = float(TARGETS[name](tissue, options))
+            if np.isfinite(value):
+                targets.append({"metric": name, **options, "value": value, "scale": max(scale, 0.2 * abs(value))})
     return targets
+
+
+# Statistics of the whole graph (J10): metric, options, smallest scale (the difference that counts as one unit of error).
+NETWORK_STATISTICS = (
+    ("reciprocity", {"measure": "r"}, 0.02),
+    ("degree_skewness", {"direction": "in"}, 0.2),
+    ("degree_skewness", {"direction": "out"}, 0.2),
+    ("weight_distribution", {"measure": "log_sd", "sign": 1}, 0.1),
+    ("motif", {"motif": "030T", "measure": "ratio"}, 0.2),
+)
+
+
+def compare_network_statistics(grown: Tissue, reference: Tissue) -> List[Dict[str, Any]]:
+    """Each of `NETWORK_STATISTICS` on a grown and on a reference tissue: dicts with `metric`, its options, `grown`,
+    `reference`, and `error` = (grown - reference) / scale (nan where a statistic is not defined)."""
+    out = []
+    for name, options, scale in NETWORK_STATISTICS:
+        g, r = float(TARGETS[name](grown, options)), float(TARGETS[name](reference, options))
+        out.append(dict(metric=name, **options, grown=g, reference=r, error=(g - r) / max(scale, 0.2 * abs(r))))
+    return out
+
 
 def compare_type_statistics(grown: Tissue, reference: Tissue) -> Dict[str, Any]:
     types = np.unique(np.concatenate([grown.cell_type[grown.alive], reference.cell_type[reference.alive]]))

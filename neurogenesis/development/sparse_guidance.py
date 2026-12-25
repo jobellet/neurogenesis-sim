@@ -1,13 +1,13 @@
 """Sparse guidance (D2): synapse formation from the guidance rules without an all-pairs matrix.
 
 `sparse_guidance` draws, for each source cell, candidate targets within `c` x `sigma` of its guided target position
-through a `CellList` (O(N k)); `exact=True` evaluates every pair as the dense legacy rule does, for tests.
+through a `CellList` (O(N k)) and applies the per-pair form of each probability rule; `exact=True` evaluates every pair as the dense legacy rule does, for tests.
 """
 import numpy as np
 from typing import Tuple, Any
 
 from neurogenesis.spatial import CellList
-from neurogenesis.development.rules import RULES, GuidanceContext
+from neurogenesis.development.rules import RULES, GuidanceContext, apply_pair_rules
 
 def sparse_guidance(
     ctx: GuidanceContext,
@@ -51,26 +51,7 @@ def sparse_guidance(
         
     p_sparse = p0 * np.exp(-(dists ** 2) / (2 * sigma ** 2))
     
-    # Apply probability rules sparsely.
-    # Since we can't build the dense matrix, we intercept known rules and apply them equivalently.
-    for r in plan.rules.get("probability", ()):
-        if r == "identity_expression":
-            if ctx.identity_src is not None and "type_s" in ctx.gd:
-                factor = np.clip(np.asarray(ctx.gd["type_s"], float)[ctx.identity_src], 0.0, 1.0)
-                p_sparse = p_sparse * factor[pre]
-        elif r == "no_autapse":
-            if ctx.src == ctx.dst:
-                mask = pre != post
-                pre = pre[mask]
-                post = post[mask]
-                p_sparse = p_sparse[mask]
-        elif r == "source_sign":
-            if ctx.gd.get("source") in ("exc", "inh"):
-                is_inh = (ctx.gd["source"] == "inh")
-                mask = (ctx.inhibitory_src[pre] == is_inh)
-                p_sparse = p_sparse * mask
-        else:
-            raise NotImplementedError(f"Probability rule '{r}' is not supported in sparse guidance mode.")
+    pre, post, p_sparse = apply_pair_rules(plan.rules.get("probability", ()), ctx, pre, post, p_sparse)
 
     # Independent pair evaluation
     formed = rng.random(len(p_sparse)) < p_sparse

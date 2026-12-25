@@ -12,7 +12,6 @@ from neurogenesis.spatial import CellList
 from neurogenesis.stages.base import register_stage
 from neurogenesis.tissue import Tissue, effective_max_delay
 
-MAX_DELAY = 31
 _MEAN_CONTACTS = 27          # mean candidate nodes per axon node within the contact distance, for the N3 cost
 
 
@@ -57,6 +56,9 @@ class GrowArbors:
     retracts with probability `retraction_prob`. The new nodes get compartment `compartment` ("axon", "dendrite",
     "neurite" or an integer user label). Every value may be a `Param`; per-cell values (e.g. a `Field`) are read at
     the soma. Randomness only from the stage stream; `max_nodes` bounds the number of new nodes (a safety bound).
+    `record_growth` (default False) keeps the step at which each node appeared (`ArborStore.step`; a second call counts on
+    from the last recorded step), for temporal barcodes; the retraction at the end is the last step, and the nodes it
+    removes are not in the record.
     Branching growth models of dendrites: van Pelt & Uylings 2002, Network: Comput Neural Syst. No `steps` (or
     steps <= 0) is the no-op.
 
@@ -168,6 +170,9 @@ class GrowArbors:
         compart = [np.full(len(need), SOMA, np.int64)]
         soma_node[need] = base + np.arange(len(need))
         count = base + len(need)
+        record = bool(resolve(params.get("record_growth", False), genome, fields)) or store.step is not None
+        clock = 0 if store.step is None else int(store.step.max(initial=0))
+        born = [np.zeros(len(need), np.int32)]
 
         tip_cell_local = np.repeat(np.arange(len(cells)), n_neur)
         tip_node = soma_node[cells][tip_cell_local]
@@ -195,7 +200,7 @@ class GrowArbors:
                 tdir[k] = _unit(tdir[k] + gain[cc[k]][:, None] * g)
             return tdir
 
-        for _ in range(steps):
+        for k in range(steps):
             if len(tip_node) == 0 or count - base >= max_nodes:
                 break
             c = tip_cell_local
@@ -231,6 +236,7 @@ class GrowArbors:
             parent.append(tip_node)
             cell_of.append(cells[c])
             compart.append(np.full(len(c), comp, np.int64))
+            born.append(np.full(len(c), clock + k + 1, np.int32))
             count += len(c)
             bp = branch_p[c] if tgt is None else np.where(phase, a_branch[c], branch_p[c])
             br = rng.random(len(c)) < bp
@@ -245,7 +251,9 @@ class GrowArbors:
         merged = ArborStore(np.concatenate([store.xyz] + xyz),
                             np.concatenate([store.radius, np.full(count - base, soma_r, np.float32)]),
                             np.concatenate([store.parent] + parent), np.concatenate([store.compartment] + compart),
-                            np.concatenate([store.cell] + cell_of), dict(store.labels))
+                            np.concatenate([store.cell] + cell_of), dict(store.labels),
+                            np.concatenate([np.zeros(base, np.int32) if store.step is None else store.step] + born)
+                            if record else None)
         if np.any(retract_p > 0):
             nc = merged.children_count()
             idx = np.arange(merged.n_nodes)
@@ -268,8 +276,8 @@ class ArborSynapses:
     with probability `p_contact`, keeping at most `max_per_pair` (closest first) per (pre cell, post cell). Pre nodes
     have a compartment in `pre_compartments` (default axon, neurite), post nodes one in `post_compartments` (default
     dendrite, neurite, soma). Delay = round(axonal path length from the pre soma / `axon_velocity` + dendritic path
-    length to the post soma / `dendrite_velocity` (ignored if absent)), clipped to [1, `max_delay`] ticks (default 31,
-    at most 255: longer delays use multi-word spike history in the kernels) with a counted warning.
+    length to the post soma / `dendrite_velocity` (ignored if absent)), clipped to [1, `max_delay`] ticks (default: the
+    storage bound of 255; delays above 31 use multi-word spike history in the kernels) with a counted warning.
     `axon_velocity_by_type` (list, optional) gives the velocity per presynaptic `cell_type` (index = type; types past
     its end use `axon_velocity`), e.g. per-population myelination. Weight `weight` with the presynaptic sign (`dale`, default True). Synapses record `pre_node`, `post_node`,
     `path_length` (axonal) and `dendritic_distance`. No arbors or no `contact_distance` is the no-op.
@@ -327,7 +335,7 @@ class ArborSynapses:
             t = axon_len / v_ax
         if params.get("dendrite_velocity") is not None:
             t = t + dend_len / float(resolve(params["dendrite_velocity"], genome, fields))
-        max_d = MAX_DELAY if params.get("max_delay") is None else effective_max_delay(resolve(params["max_delay"], genome, fields))
+        max_d = effective_max_delay(None if params.get("max_delay") is None else resolve(params["max_delay"], genome, fields))
         delay = np.round(t).astype(np.int64)
         n_clip = int(np.sum(delay > max_d))
         if n_clip:

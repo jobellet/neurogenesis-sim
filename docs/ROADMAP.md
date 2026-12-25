@@ -221,10 +221,10 @@ Each task gives: **goal, deliverables, interfaces, acceptance tests, dependencie
 | C5 | done: `sort` ranks positions along an axis by a key, differential adhesion (types × types matrix) through the cell list, and the `mosaic` stage (homotypic exclusion zones) |
 | C6 | done: sigmoid or Hill step with morphogen and contact (cell-list) inputs |
 | C7 | done for expression, field, lineage, birth order and position conditions (values as `Param`s) |
-| C8 | partial: guidance rules as a stage; dense only up to 2048 cells per side, sparse cell-list search above (only three probability rules there, see D2); errors on missing guidance; `expression_gradient` target rule (target map from named graded expression columns, per axis gain and sign, min-max or raw levels; dense and sparse); `ligand_matching` target rule (receptor–ligand countergradients, ligand from target expression or an analytic profile, absolute set-point balance blended with relative rank matching for competition between axons; streamed growth ranks over the whole projection) |
+| C8 | done: guidance rules as a stage; dense only up to 2048 cells per side, sparse cell-list search above (every probability rule with a per-pair form, see D2); errors on missing guidance; `expression_gradient` target rule (target map from named graded expression columns, per axis gain and sign, min-max or raw levels; dense and sparse); `ligand_matching` target rule (receptor–ligand countergradients, ligand from target expression or an analytic profile, absolute set-point balance blended with relative rank matching for competition between axons; streamed growth ranks over the whole projection) |
 | C9 | done: `place_by_hand`, `connect_by_hand` (index lists, dense matrices up to 2048 cells, connection rules by region / type / expression with probability, distance and velocity) |
 | C10 | done: `prune` by weight and by coactivity (activity criterion), `scale` to a target sum with a `rate` |
-| C11 | done: `lif_int` run with Poisson drivers, injected spikes, spontaneous waves or motor twitches with sensory feedback, then STDP, Hebbian or three-factor plasticity (follow with `prune`) |
+| C11 | done: `lif_int` run with Poisson drivers, injected spikes, spontaneous waves or motor twitches with sensory feedback, then STDP, Hebbian or three-factor plasticity, optional pruning on the same activity, any neuron model |
 | C12 | done: one factor for all delays, or for synapses selected by length, regions or presynaptic activity |
 | C13 | done: `freeze` validates and compiles (optionally writes JSON / NGB1); `develop(project, genome, seed)` |
 
@@ -258,7 +258,7 @@ sources, listed below the table.
 | C25 | `bilinear_select` | The genetic code of connectivity: which cell types connect is predicted by a low-rank interaction of their gene-expression profiles (the connectome model of Kovács, Barabási & Barabási 2020, PNAS; bilinear pre / post form, Barabási & Barabási 2020, Neuron). | Filters candidate synapses with probability sigmoid(gain · x_iᵀ A Bᵀ x_j + bias) from the cells' expression vectors (A, B: `Param` matrices of rank k); knockouts by zeroing expression columns. Generalises C18 from one-hot channels to graded profiles. | C6, C18 |
 | C27 | `secrete_cue`, guided and two-phase `grow_arbors` | Axons reach partners in steps: long-range cues released by targets steer growth cones, read through receptors whose identity sets attraction or repulsion (Tessier-Lavigne & Goodman 1996; Hong et al. 1999); on arrival axons stop and arborise, target-derived BDNF adding branches (Cohen-Cory & Fraser 1995; Baird et al. 1992), and dendrites elaborate where afferents arrive (McAllister et al. 1995); contacts are then matched by recognition molecules (C18, C25). | `secrete_cue` makes selected cells (by type or ligand expression) or their arbor terminals sources of a `CueField` (exp(−r/λ), λ = √(D/k)); `grow_arbors` reads several cues with per-cell receptor gains (from expression), unit or relative gradient sensing, and a pathfinding → arbor phase switch at a target threshold with confinement. Off by default. Rationale: `docs/background/cell-cues-and-target-recognition.md`. | N2, C6, C18/C25 |
 | C28 | `random_projection`, `BTSPRule`, `ConsolidationRule` | Three generic mechanisms: random sparse convergence of inputs (Kenyon cells: Caron et al. 2013, Nature); plateau-potential-driven synaptic plasticity over seconds, weight-dependent and bidirectional (Bittner et al. 2017, Science; Milstein et al. 2021, eLife); synaptic tagging and capture of early changes into a lasting component (Frey & Morris 1997, Nature). | A random sparse convergence stage; a plateau-gated, weight-dependent bidirectional rule; a fast + slow synapse with gated capture. Off by default. | E1, C27 |
-| C29 | `nmda_component`, `dendritic_plateau`, `capture_signal` | Molecular mechanisms behind slow synaptic integration and lasting change, not yet in the toolbox: (a) an NMDA-receptor-like synaptic component, slow (decay ~50-150 ms) and voltage-dependent through the Mg2+ block (Nowak et al. 1984, Nature 307:462-465; Jahr & Stevens 1990, J Neurosci 10:3178-3182); (b) dendritic plateau potentials generated by the cell itself from NMDA / Ca2+ spikes when coincident inputs exceed a threshold (Larkum, Zhu & Sakmann 1999, Nature 398:338-341; Takahashi & Magee 2009, Neuron 62:102-111), which would drive `BTSPRule` from within the network instead of from the caller; (c) a cell-wide capture signal from activity-dependent synthesis of plasticity-related proteins, slow (minutes) and gated by neuromodulators (Frey & Morris 1997; Redondo & Morris 2011, Nat Rev Neurosci 12:17-30), feeding the `ConsolidationRule` gate. | A per-synapse slow conductance with a voltage-dependent factor; a per-cell plateau event from a thresholded dendritic drive with a refractory period; a per-cell slow capture variable. Off by default. | `spiking/currents.py`, C28 |
+| C29 | `nmda_component`, `dendritic_plateau`, `capture_signal` | Molecular mechanisms behind slow synaptic integration and lasting change, added on top of the kernels: (a) an NMDA-receptor-like synaptic component, slow (decay ~50-150 ms) and voltage-dependent through the Mg2+ block (Nowak et al. 1984, Nature 307:462-465; Jahr & Stevens 1990, J Neurosci 10:3178-3182); (b) dendritic plateau potentials generated by the cell itself from NMDA / Ca2+ spikes when coincident inputs exceed a threshold (Larkum, Zhu & Sakmann 1999, Nature 398:338-341; Takahashi & Magee 2009, Neuron 62:102-111), which would drive `BTSPRule` from within the network instead of from the caller; (c) a cell-wide capture signal from activity-dependent synthesis of plasticity-related proteins, slow (minutes) and gated by neuromodulators (Frey & Morris 1997; Redondo & Morris 2011, Nat Rev Neurosci 12:17-30), feeding the `ConsolidationRule` gate. | A per-synapse slow conductance with a voltage-dependent factor; a per-cell plateau event from a thresholded dendritic drive with a refractory period; a per-cell slow capture variable. Off by default. | `spiking/currents.py`, C28 |
 | C26 | `adult_neurogenesis` | Neurogenesis continues in adult niches (e.g. the subventricular and subgranular zones): quiescent stem cells activate, progenitors divide, and young neurons migrate and integrate with a transient window of depolarising GABA (Ge et al. 2006, Nature). | Alternates simulation and development: between simulation blocks, adds cells from a niche (proliferate / migrate / grow_arbors / transporter_switch on the new cells only) and recompiles the network. The kernels keep a fixed topology within a block. | C21, C11, K6 |
 
 **Contract changes needed (each a dedicated PR with versioned docs, as K1–K4):**
@@ -286,18 +286,18 @@ sources, listed below the table.
 | C23 | done: `critical_period_gate`, sets the K6 `plastic` mask (#73): opens on inhibitory maturity from a source cell type (or a maturity `Param`, or explicitly), closes after a number of gate calls, a maturity threshold or explicitly; `reopen`; mouse / cat ages in `examples/profiles/critical_period_gate.json` |
 | C16 | done: `fasciculate` in `neurogenesis/stages/fasciculation.py`, arbor tangent steering via `CellList` & adhesion matrix |
 | C17 | done: `choice_point` in `neurogenesis/stages/fasciculation.py`, receptor switch in geometry/field & waypoint routing |
-| C19 | partial: `contacts` and weight scaling done; `post_node` placement waits for N2/N3 |
+| C19 | done: `contacts` distributions, weight scaling or `split` into one synapse per contact; `placement` of contacts on arbor compartments (`post_node`, `dendritic_distance`) in given fractions and distance ranges; tests `tests/test_stages_boutons.py` (compartment fractions, about 40 contacts per axon initial segment) |
 | C24 | done: `tissue_expand` in `neurogenesis/stages/expansion.py`, dilation by `1 + kappa * N_new / N_total` about a centre along chosen axes; optional delay recompute |
-| C18 | done: `partner_select` in `neurogenesis/stages/partner.py` (#89) |
+| C18 | done: `partner_select` in `neurogenesis/stages/partner.py` (#89), with the transmitter–receptor match (P2) |
 | C27 | done: `secrete_cue` and `CueField` in `neurogenesis/stages/guidance.py` / `fields/maps.py`; `grow_arbors` `guidance` (several cues, receptor gains from expression, unit or relative sensing) and two-phase growth (`target_field`, `arbor_*`, `confine_to_target`); tests `tests/test_cell_cues.py` |
 | C28 | done: `random_projection` (`neurogenesis/stages/projection.py`, optional fixed `plastic` mask), `BTSPRule` and `ConsolidationRule` (`neurogenesis/spiking/plasticity.py`); tests `tests/test_convergence_and_synaptic_rules.py` |
-| C29 | not done |
-| C20 | not done |
-| C26 | partial: simulation state files (`neurogenesis.spiking.state`: save / load / extend, exact pause and resume) and the stem-cell options of `proliferate` (resting cells, division budget) done; design note below; the develop / simulate loop itself is not done |
+| C29 | done: model `active_dendrite` (`neurogenesis/spiking/models/active_dendrite.py`: NMDA-like component with magnesium block, plateau potentials with a refractory period), `CaptureSignal` and `run_plastic` (`neurogenesis/spiking/plasticity.py`: the cells' own plateaus drive `BTSPRule`, the capture signal gates `ConsolidationRule`); tests `tests/test_active_dendrite.py`. One dendritic compartment per cell: no branch-specific effects |
+| C20 | done as the interim approximation: `gap_junction_couple` (`neurogenesis/stages/coupling.py`), reciprocal excitatory synapses between neighbours in a developmental window (delay 1, the shortest the toolbox stores); spikes pass, subthreshold currents do not; tests `tests/test_stages_coupling.py`. True electrical synapses wait for K5 |
+| C26 | done: `neurogenesis.lifelong` (`LivingNetwork`, `live`: development stages between simulation blocks, stable slots, reserved capacity, state carried over, `freeze` renumbers), simulation state files (`neurogenesis.spiking.state`: save / load / extend, exact pause and resume) and the stem-cell options of `proliferate` (resting cells, division budget); design note below |
 
 **Order and priorities.** C14 → C15 first (they make birth-order-dependent layering emerge in G2.3, instead of being
 imposed); C21, C22, C23 next (they use existing P3 / P4 and C11); C18 and C24 independent; C16, C17, C19 after N2 / N3;
-C20 deferred (interim approximation below; K5 later).
+C20 as the interim approximation below (true electrical synapses: K5, later).
 
 **Defaults and sources** (from the maintainer's literature review, 2026-11-02; each default is a `Param` that a gene,
 field or fit can replace; values are about the cited species and ages, and results are "in this simulation"):
@@ -418,10 +418,11 @@ field or fit can replace; values are about the cited species and ages, and resul
     is an established method (Butz & van Ooyen 2013; NEST: Diaz-Pier et al. 2016).
   - Niche cells use the `proliferate` options `rest_channel` / `activation_prob` (resting stem cells, Urbán et al.
     2019) and `budget` (a limited series of divisions, Encinas et al. 2011).
-- **C20 `gap_junction_couple`** — deferred. Bidirectional, instantaneous coupling (`I = g (V_i − V_j)`) does not fit
+- **C20 `gap_junction_couple`** — done as the approximation below; true electrical coupling is deferred (K5).
+  Bidirectional, instantaneous coupling (`I = g (V_i − V_j)`) does not fit
   the kernels' causal, delayed event scheme without an implicit solver or substeps, which would cost an order of
-  magnitude and touch all four bit-identical kernels (K5). Interim approximation, no kernel change: reciprocal
-  excitatory chemical synapses of delay 0 (first effect after one tick) between neighbouring cells within a
+  magnitude and touch all four bit-identical kernels (K5). The stage makes an approximation, with no kernel change:
+  reciprocal excitatory chemical synapses of delay 1 tick between neighbouring cells within a
   developmental window. This passes spikes, not subthreshold currents: it can carry early synchronous waves, but it is
   not an electrical synapse, and the docs must say so. K5 stays on the roadmap for later.
 
@@ -441,8 +442,9 @@ field or fit can replace; values are about the cited species and ages, and resul
 - **Then** the default for large tissues.
 - **Tests:** equality in exact mode; memory O(E) for 10⁵ cells.
 - **Dependencies:** D1.
-- **Status:** partial: `sparse_guidance` with an exact (dense) mode and a cell-list mode supporting three probability
-  rules (`identity_expression`, `no_autapse`, `source_sign`); `grow_axons` uses the cell-list mode by default above
+- **Status:** done: `sparse_guidance` with an exact (dense) mode and a cell-list mode; a probability rule works in the
+  cell-list mode and in streamed growth when it is registered with a per-pair form
+  (`register("probability", name, pairs=fn)`; the three built-in rules have one); `grow_axons` uses the cell-list mode by default above
   2048 cells per side (#44). The sparse mode draws different random numbers from the dense one, and the legacy `grow()`
   stays dense (fingerprints).
 
@@ -489,8 +491,10 @@ field or fit can replace; values are about the cited species and ages, and resul
 - **Status:** done: `neurogenesis.fitting` (fitted values in `genome["__fit__"]`, metric registry, CMA-ES, multi-seed
   loss, `python -m neurogenesis fit`); J10 / N6 metrics registered (`reciprocity`, `degree_skewness`, `simplex_count`,
   `arbor`, `barcode_distance`); surrogate gradients of `lif_int` spikes with respect to weights and inputs
-  (`neurogenesis.spiking.surrogate.run_differentiable`: exact forward spikes, straight-through backward). Not done:
-  gradients through developmental stages, receptive-field metrics (add them as registered metrics).
+  (`neurogenesis.spiking.surrogate.run_differentiable`: exact forward spikes, straight-through backward);
+  receptive-field metrics (`receptive_field`: size, elongation, map order, from the wiring or from responses to spots,
+  `neurogenesis.analysis.receptive_fields`). Not done: gradients through developmental stages (they draw random numbers
+  and make discrete choices, so they have no gradient; CMA-ES covers them).
 
 **E3. Semi-supervised workflows.**
 - Evolution of `Gene` params with `Fit` params refitted in an inner loop, or fixed.
@@ -588,10 +592,10 @@ Before implementing Phase I, P, and N, core contracts are updated in dedicated, 
 `connect_by_hand`, `myelinate` and `dendritic_attenuate` still clip computed delays at 31. Replace the hard-coded bound
 with the `max_delay` Param (default: no clip, or a documented bound tied to the cost model), warn only when a
 user-set bound clips, and test that a long projection keeps its delay and simulates identically in the four kernels.
-- **Status:** partial (#72): `grow_axons` (and its streamed variant), `connect_by_hand`, `myelinate`,
-  `dendritic_attenuate` and `freeze` use the `max_delay` Param, default the storage bound of 255 ticks
-  (`MAX_DELAY_TICKS`), and warn only when clipping. Still clipped at 31: `arbor_synapses`
-  (`neurogenesis/stages/arbors.py`) and the connectome importer (`neurogenesis/data/importer.py`).
+- **Status:** done (#72): `grow_axons` (and its streamed variant), `connect_by_hand`, `myelinate`,
+  `dendritic_attenuate`, `freeze`, `arbor_synapses` and the connectome importer use the `max_delay` Param, default the storage bound of 255 ticks
+  (`MAX_DELAY_TICKS`), and warn only when clipping. The legacy `SpatialMorphology` wiring of
+  `BodyPlan` networks (`neurogenesis/spiking/morphology.py`) keeps its bound of 31, so old networks stay identical.
 
 ### Phase I: Connectome Data Layer
 
@@ -708,8 +712,9 @@ Grow realistic arbor morphologies and calculate conduction delays based on neuri
 - Scalar morphometrics per cell (MorphoPy feature set; Laturnus et al. 2020), Sholl profiles, topological morphology
   descriptor barcodes (TMD; Kanari et al. 2018) and a persistence-image distance, on `ArborStore`, so `Fit` params and
   evolution can target arbor shape and not only cell and synapse counts.
-- **Status:** done: `neurogenesis.analysis.morphology`, fit metrics `arbor` and `barcode_distance`. Not done: temporal
-  barcodes (one barcode per growth step, TTMD; Kanari et al. 2025, bioRxiv), which need snapshots inside `grow_arbors`.
+- **Status:** done: `neurogenesis.analysis.morphology`, fit metrics `arbor`, `barcode_distance` and
+  `temporal_barcode_distance`. Temporal barcodes (one barcode per growth step, TTMD; Kanari et al. 2025, bioRxiv) need
+  `grow_arbors` with `record_growth`, which keeps the growth step of every node (`ArborStore.step`, `at_step`).
 
 **N7. Learned morphology generators (plugin).**
 - Generative models of arbors trained on reconstructions (e.g. MorphVAE, MorphGrower, implicit occupancy fields such
@@ -726,6 +731,9 @@ atlases, recordings, connectomes) come in as fields, targets and benchmarks. Des
   change development or the integer kernels; determinism and kernel equivalence are untouched.
 - **Optional dependencies.** Each format's package is an optional extra (`pip install "neurogenesis-sim[sonata]"`, ...),
   imported lazily, with a clear error naming the extra. CI installs the extras in one job so the tests never skip.
+- **Simple spiking networks only.** Exporters accept point LIF neurons, drivers, and synapses with one weight and one delay.
+  They refuse (`NotSimpleError`) a network with features that are particular to this toolbox (3D dendrites, conductance
+  synapses, other neuron models, extra currents such as the h-current) instead of dropping them.
 - **Honest mappings.** Every export returns an `ExportReport` listing what is exact, what is approximated (with the
   formula) and what is dropped (e.g. Poisson and burster drivers in formats without them). Formats that can carry
   toolbox-specific attributes (SONATA, NGB1) round-trip losslessly; this is tested.
@@ -744,7 +752,7 @@ path, **opts) -> ExportReport`, `import_network(fmt, path) -> SNNNetwork`, `form
 approximated / dropped, as JSON); the shared dynamics mapping; CLI `python -m neurogenesis export <network> --format
 <fmt> --out <path>` and `python -m neurogenesis import`. Accepts network JSON, NGB1 or an `SNNNetwork`.
 
-**J2. SONATA (input and output). Status: done (`neurogenesis/interop/sonata.py`); BMTK / NEST run pending (J6).** Nodes and edges in HDF5 with node / edge type CSVs and a circuit config (Dai et al.
+**J2. SONATA (input and output). Status: done (`neurogenesis/interop/sonata.py`); run in NEST through PyNN (J6), BMTK not run.** Nodes and edges in HDF5 with node / edge type CSVs and a circuit config (Dai et al.
 2020), so BMTK, NEST (via its SONATA reader), NEURON and libsonata tools can read grown circuits. SONATA is the primary export: it is the only target that carries
 sparse connectivity, per-synapse delays and extra attributes. Every neuron and synapse field is stored raw (`ngs_*`,
 lossless round trip, tested); positions as x, y, z; one population and one attribute group `0` (all libsonata reads);
@@ -759,21 +767,25 @@ and other NIR backends. LIF neurons map to CubaLIF with continuous-time ODE para
 is per channel), and its time units are not enforced: suited to small modules only (N <= 2048, O(N²) connectivity); refractoriness and delays are
 reported as approximated, and the time step dt = 1 ms is written explicitly. Drivers become external input channels (`drivers="input"`) or are dropped (reported). Export (`export_nir`) and import (`import_nir`) in `neurogenesis.interop.nir`.
 
-**J4. PyNN (output).** A self-contained script plus `.npz` arrays: populations of `IF_curr_exp` with the shared
-mapping (C_m in nF, weights in nA), positions, `FromListConnector` (pre, post, weight, delay) projections, drivers as
-`SpikeSourcePoisson` where possible; runs on PyNN's backends (NEST, NEURON, Brian 2) and SpiNNaker (sPyNNaker).
-PyNN can also read SONATA (`pyNN.serialization.import_from_sonata`), which J6 uses as a cross-check.
+**J4. PyNN (output). Status: done (`neurogenesis/interop/pynn.py`).** A self-contained script plus `.npz` arrays:
+populations of `IF_curr_exp` with the shared mapping (C_m in nF, weights in nA), positions, `FromListConnector` projections.
+Poisson drivers become `SpikeSourcePoisson`, bursters `SpikeSourceArray`; a driver with inputs becomes a cell and a source;
+`replay` replaces the drivers by given spikes. Run with Brian 2 (tested in CI), NEST and NEURON; sPyNNaker not run.
 
-**J5. NeuroML 2 (output).** `iafRefCell`-type cells, exponential synapses, populations with instance positions,
-projections with weights and delays, written with libNeuroML and validated with its validator; for Open Source Brain
-and NEURON / NetPyNE import.
+**J5. NeuroML 2 (output). Status: done (`neurogenesis/interop/neuroml.py`).** `IF_curr_exp` cells (the current-based cell of
+the NeuroML core with a time constant), `expCurrSynapse`, populations with instance positions, projections with weights and
+delays, written with libNeuroML and checked with its validator, plus a LEMS file that runs it. Run with jNeuroML; its
+translations to NEURON and NetPyNE were not run.
 
-**J6. Cross-simulator checks.** For each exporter with a runnable target, simulate reference networks there and in
-`lif_int` and compare spike statistics (rates, CV of ISIs, pairwise correlations) with declared tolerances, report only.
-Documents how close the exported model is, without claiming equivalence.
+**J6. Cross-simulator checks. Status: done (`neurogenesis/interop/compare.py`, `scripts/compare_simulators.py`).** Reference
+networks run in Brian 2, NEST, NEURON (PyNN), jNeuroML (NeuroML 2) and NEST (SONATA read by PyNN) against `lif_int`: rates,
+CV of ISIs, pairwise correlations and the agreement of rates, with declared tolerances, report only
+(`docs/integration/other-simulators.md`). All inside the tolerances, without claiming equivalence. BMTK was not run.
 
 **J7. Morphologies in (with N4).** SWC and other skeleton formats through `navis` or `neurom` (no hand-written parser),
 into the morphology store of N1, in the frames of I3.
+- **Status:** done: `neurogenesis.data.morphologies` (`read_morphologies` for SWC, Neurolucida and H5 through NeuroM, and
+  the formats of navis; `from_neurom`, `from_navis`, `to_navis`), with the frames, compartment maps and simplification of N4.
 
 **J8. Gene-expression atlases as fields.** Spatial gene-expression grids (e.g. the Allen Developing Mouse Brain Atlas,
 in-situ hybridisation over developmental ages) imported as `GridField`s, registered to a Project's geometry, to drive
@@ -783,19 +795,27 @@ licence and citation.
   structure ontologies with descendants, `structure_geometry` → `VoxelMaskGeometry`, `fit_to_box`), used by
   `examples/atlas_relay_mask.py` for the retina → relay example, run on the real P4 annotation of the Allen Developing
   Mouse Brain Atlas (manifest `examples/datasets/allen-devmouse-p4.json`; run 3 of the retina → relay use case, relay
-  shaped by p2A because the P4 3D annotation does not delineate the dLGN). Gene-expression grids as fields and
-  registration between ages are not done.
+  shaped by p2A because the P4 3D annotation does not delineate the dLGN). Gene-expression grids: `neurogenesis.data.expression`
+  (`expression_field` with missing voxels, smoothing and scaling; registration by boxes or landmarks, also between the atlases
+  of two ages, with `Transformed` fields). Linear maps only: no deformable registration. Tested on synthetic grids in the
+  atlas file formats, and read on 2026-12-22 with one downloaded grid, *Gbx2* at P4 (section data set 100092563, 160 µm
+  voxels, 47 % of them not measured), in the frame of the P4 annotation: mean expression energy 2.04 in the alar plate of p2
+  (alar thalamus), 3.34 in that of p1 and 0.27 in that of p3, against 0.40 over all annotated voxels.
 
 **J9. Recordings as fit targets.** Spike data from NWB (pynwb units tables) and neo spike trains, reduced to target
 statistics (rates, CV, correlations, PSTHs) for `Fit` Params (E2) and validation (E4).
+- **Status:** done: `neurogenesis.data.recordings` (`read_nwb`, `from_neo`, `recording_targets` with bootstrap errors as
+  scales, `psth_target`), `neurogenesis.analysis.spikes`, and the fit metrics `spike_statistic` and `psth_distance`.
 
 **J10. Shared connectivity metrics.** One metrics library used by I5, E2 and E4, with the vocabulary of statistical
 connectome analysis: distance-dependent connection probability, degree and weight distributions, reciprocity, motif
 and directed-simplex counts (Reimann et al. 2019 Nat Commun; Connectome-Manipulator, Pokorny et al. 2025), computed
 on grown networks and on imported connectomes alike.
-- **Status:** partial: `neurogenesis.analysis.connectome` (degrees and their skewness, reciprocity, connection
-  probability by distance and by common neighbours, directed simplex counts, `summary`), registered as fit metrics
-  (E2). Not done: weight distributions, 3-cell motif census, use in I5 and E4.
+- **Status:** done: `neurogenesis.analysis.connectome` (degrees and their skewness, reciprocity, connection
+  probability by distance and by common neighbours, weight distributions, 3-cell motif census and motif ratios, directed
+  simplex counts, `summary`), registered as fit metrics (E2: `reciprocity`, `degree_skewness`, `weight_distribution`,
+  `motif`, `simplex_count`), as connectome targets (I5: `extract_fitting_targets(network=True)`,
+  `compare_network_statistics`) and as readouts of validation assays (E4).
 
 **J11. Public benchmarks.** Two reference problems with data, targets, scripts and a results table: the fly optic-lobe
 motion circuit (I6, male CNS and FlyWire connectomes) and a mouse visual-cortex subset (MICrONS). Results are
@@ -809,8 +829,9 @@ documentation site, so anyone can grow and simulate a circuit without installing
   champion animated stage by stage; equivalence with Python in `tests/test_docs_playground.py`, described in
   `docs/getting-started/playground.md`. The 3D viewer opens any network JSON from a link (`?network=<url>`), has a
   puzzle mode that hides chosen neuron parameters for students to find by experiment (`?hide=shift_v,threshold`), text
-  labels for screen readers, a spoken activity summary and keyboard control. Not done: preset projects linked from each
-  docs page.
+  labels for screen readers, a spoken activity summary and keyboard control. The networks of four examples open in the
+  3D viewer from the docs pages that describe them (`docs/_static/networks/`, grown by
+  `docs/_scripts/make_viewer_networks.py`). Not done: growing a full 3D project in the browser (the viewer runs grown networks).
 
 **J14. Extracellular signals: from circuits to MEG / EEG / LFP.** Predict what non-invasive and invasive recordings
 should show from a grown or hand-made circuit, so that claims made from those recordings can be tested against
@@ -821,8 +842,9 @@ realistic head models (BEM through MNE-Python) as an optional extra.
   node currents, synaptic dipoles over time, spherical-head MEG, realistic heads through MNE-Python, laminar LFP and
   CSD, the current centre from a CSD profile, passive currents of reconstructed trees, depth log evidence,
   cancellation index, sensor caps); study `meg_human_neurons.py` (use case `docs/use-cases/meg-laminar-human-neurons.md`).
-  Not done: EEG, dipoles from grown arbors (N-phase morphologies), application to laminar recordings, the published
-  inversion software (laMEG).
+  EEG on a head of concentric shells (`sphere_eeg_lead_field`; equal to LFPykit's four-sphere model to 2e-7) and dipoles
+  of grown arbors (`arbor_dipoles`, `arbor_synaptic_dipoles`) are done.
+  Not done: EEG in realistic heads, application to laminar recordings, the published inversion software (laMEG).
 
 **J13. Citable releases.** `CITATION.cff`, a Zenodo DOI per tagged release, and a JOSS paper (`paper.md`) once the
 repository is public.

@@ -39,6 +39,19 @@ The 500-neuron column running live in the browser viewer while the camera orbits
 The viewer is the reference implementation of the browser kernel and the lightweight web demo. Full editors
 (projects, geometry, fields, schedules) live in the desktop apps ({doc}`desktop-apps`).
 
+## Open a network from a link
+`?network=<url>` loads any network JSON (centred and scaled into view; the simulation does not change). These are the networks
+that the examples grow, ready to run:
+
+| Network | Example |
+|---|---|
+| [Topographic map](../_static/viewer/index.html?network=../networks/topographic_map.json) (236 neurons) | `examples/topographic_map.py`, sensors driven at 20 Hz |
+| [Layered sheet](../_static/viewer/index.html?network=../networks/layered_sheet.json) (112 neurons) | `examples/layered_sheet.py`, refractory period 10 ms |
+| [Column with drawn layers](../_static/viewer/index.html?network=../networks/hand_drawn_column.json) (777 neurons) | `examples/hand_drawn_column.py`, 20 cells driven at 40 Hz, refractory period 5 ms |
+| [Hand-built ring](../_static/viewer/index.html?network=../networks/hand_built_network.json) (17 neurons) | `examples/hand_built_network.py`, refractory period 10 ms |
+
+`docs/_scripts/make_viewer_networks.py` grows them again; a test checks that they are what the examples give today.
+
 ## Live browser demo
 You can interact with the built 3D viewer directly below (loading a 1,000-neuron cortical column preset with the
 bit-identical `lif_int` kernel) or [open it in a full tab](../_static/viewer/index.html?preset=column&no-modal):

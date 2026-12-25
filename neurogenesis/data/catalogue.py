@@ -208,9 +208,9 @@ def validate_card(card: Dict[str, Any]) -> None:
             raise CardError("Author in provenance must be a dict")
         if not author.get("name"):
             raise CardError("Author must have a non-empty 'name'")
-        orcid = author.get("orcid")
-        if not orcid or not ORCID_REGEX.match(str(orcid)):
-            raise CardError(f"Invalid or missing ORCID {orcid!r} for author {author.get('name')!r} (must match 0000-0000-0000-0000)")
+        orcid = author.get("orcid")                      # optional: leave it out rather than invent one
+        if orcid is not None and not ORCID_REGEX.match(str(orcid)):
+            raise CardError(f"Invalid ORCID {orcid!r} for author {author.get('name')!r} (must match 0000-0000-0000-0000)")
     if "doi" in prov and prov["doi"] is not None:
         if not DOI_REGEX.match(str(prov["doi"])):
             raise CardError(f"Invalid DOI {prov['doi']!r} in provenance (must match 10.xxxx/...)")

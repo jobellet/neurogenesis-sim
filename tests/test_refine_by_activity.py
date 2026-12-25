@@ -369,3 +369,64 @@ def test_wave_radius_limits_the_domain():
     assert np.array_equal(full[:, :5], local[:, :5])
     with pytest.raises(ValueError, match="radius"):
         raster(0.0)
+
+
+def _three_inputs(**extra):
+    """Cells 0-2 project to cell 3. Input 0 is followed by the target's spikes, 1 fires long after them, 2 is silent."""
+    t = Tissue.empty()
+    t.add_cells(4, positions=np.c_[np.arange(4.0), np.zeros((4, 2))])
+    t.connectivity = SparseConnectivity(pre=np.array([0, 1, 2], np.int32), post=np.array([3, 3, 3], np.int32),
+                                        weight=np.array([100, 100, 100], np.int32), delay=np.array([1, 1, 1], np.int32))
+    if "plastic" in extra:
+        t.connectivity.plastic = np.asarray(extra.pop("plastic"), bool)
+    spikes = np.zeros((90, 4), np.uint8)
+    for s in (5, 35, 65):
+        spikes[s, 0] = spikes[s + 2, 3] = spikes[s + 4, 1] = 1
+    params = dict(dict(ticks=90, rule="stdp", A_plus=10.0, A_minus=12.0, spikes=spikes.tolist()), **extra)
+    st = Stage(name="r", operator="refine_by_activity", params={k: Const(v) for k, v in params.items()})
+    return st.run(t, {}, {}, np.random.default_rng(0)).connectivity
+
+
+def test_prune_inside_the_stage_uses_the_new_weights_and_the_same_activity():
+    plain = _three_inputs()
+    w = dict(zip(plain.pre.tolist(), plain.weight.tolist()))
+    assert w[0] > 100 > w[1] and w[2] == 100
+    by_weight = _three_inputs(prune=dict(threshold=100))                       # the depressed synapse goes
+    assert by_weight.pre.tolist() == [0, 2] and by_weight.weight.tolist() == [w[0], w[2]]
+    by_use = _three_inputs(prune=dict(min_coactivity=2, window=5))             # only the input that is followed stays
+    assert by_use.pre.tolist() == [0]
+    kept = _three_inputs(prune=dict(min_coactivity=2, window=5), plastic=[True, True, False])
+    assert kept.pre.tolist() == [0, 2]                                         # non-plastic synapses are never pruned
+    assert _three_inputs(prune={}).pre.tolist() == [0, 1, 2]
+
+
+def test_prune_inside_equals_the_prune_stage_after_it():
+    from neurogenesis.stages.base import run_schedule
+    drive = {"waves": {"sources": [0], "speed": 1.0, "interval": 50, "duration": 3, "amplitude": 3000}, "ticks": 60}
+    inside = run_schedule(_line_project(dict(drive, prune={"threshold": 201})), {}, 0).connectivity
+    project = _line_project(drive)
+    project["schedule"].append({"name": "cut", "operator": "prune", "params": {"threshold": 201}})
+    after = run_schedule(project, {}, 0).connectivity
+    assert 0 < len(inside.pre) and np.array_equal(inside.pre, after.pre) and np.array_equal(inside.weight, after.weight)
+    gene = {"target": "refine.cut", "init": 10_000, "lo": 0, "hi": 20_000}     # a Param inside `prune`
+    assert len(run_schedule(_line_project(dict(drive, prune={"threshold": gene})), {}, 0).connectivity.pre) == 0
+
+
+@pytest.mark.parametrize("model", ["two_compartment", "hh"])
+def test_other_neuron_models_drive_the_refinement(model):
+    """The raster is the one the model gives for the same network and input, and it moves the weights."""
+    from neurogenesis.analysis.cells import spike_raster
+    from neurogenesis.stages.refinement import RefineByActivityStage
+    t = Tissue.empty()
+    t.add_cells(3, positions=np.c_[np.arange(3.0), np.zeros((3, 2))])
+    t.connectivity = SparseConnectivity(pre=np.array([0, 1], np.int32), post=np.array([1, 2], np.int32),
+                                        weight=np.array([200, 200], np.int32), delay=np.array([1, 1], np.int32))
+    ext = np.array([400, 400, 0], np.int32)
+    seed = int(np.random.default_rng(5).integers(0, 1000000))
+    expected = spike_raster(t.to_network(), model=model, ext=ext, ticks=120, seed=seed)
+    params = dict(ticks=120, rule="stdp", A_plus=5.0, A_minus=1.0, ext_current=ext, record=True)
+    st = Stage(name="r", operator="refine_by_activity", params={k: Const(v) for k, v in dict(params, model=model).items()})
+    out = st.run(t, {}, {}, np.random.default_rng(5))
+    assert np.array_equal(out._activity_spikes, np.asarray(expected)[:, :3])
+    assert out._activity_spikes[:, 0].sum() > 0 and out.connectivity.weight.tolist() != [200, 200]
+    assert RefineByActivityStage.cost(100, 100, {"model": model})[1] > RefineByActivityStage.cost(100, 100, {})[1]

@@ -1,0 +1,54 @@
+<title>Ring of hidden rules</title>
+<meta name="description" content="A one-dimensional foraging world with hidden rules, run live by an evolved spiking brain. Two animals walk the same ring side by side, for example with learning on and off. See the cells spike, reveal the rules, or play the second animal yourself.">
+<header class="band top"><div class="in">
+<h1>A brain of spiking cells learns the rules of its ring</h1>
+<p>Two animals walk the same ring of 180 trees. The rules are drawn again for every life: which smells are food, what comes after what, and what the dark changes.</p>
+<div class="bar">
+<label for="rule">Rules in this ring<select id="rule"></select></label>
+<label for="other">Second animal<select id="other">
+<option value="off">Same brain, learning off</option>
+<option value="freeze">Same brain, learning stops at 40 s</option>
+<option value="owreflex">No memory: eats what smells</option>
+<option value="oworacle">Told all rules</option>
+<option value="hand">You</option></select></label>
+<label for="speed">Speed<select id="speed"><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="10">10×</option></select></label>
+<button id="play" class="go" type="button">Pause</button>
+<button id="again" type="button">New life</button>
+<button id="reveal" type="button" aria-pressed="false">Show hidden rules</button>
+</div>
+<div class="view" style="height:230px"><canvas id="lane0" role="img" aria-label="The evolved brain on its ring"></canvas></div>
+<div class="view" style="height:230px;margin-top:10px"><canvas id="lane1" role="img" aria-label="The second animal on the same ring"></canvas><div class="pads" id="pads" hidden><button id="go" type="button">Stop</button><button id="taste" type="button">Taste</button><button id="mouth" type="button">Mouth</button></div></div>
+</div></header>
+<main>
+<section class="band"><div class="in">
+<h2>Energy in this life</h2>
+<div class="chart" id="chart"></div>
+<p class="note" id="lapnote"></p>
+</div></section>
+<section class="band top"><div class="in two">
+<div><h2>The brain at work</h2>
+<canvas id="brain" style="width:100%;height:320px;display:block;border-radius:12px" role="img" aria-label="Cells of the brain, lit when they spike"></canvas></div>
+<div><h2>Its last spikes</h2>
+<canvas id="raster" style="width:100%;height:320px;display:block;border-radius:12px" role="img" aria-label="Spikes of all cells over the last seconds"></canvas></div>
+<p id="braincap" style="grid-column:1/-1;margin:0"></p>
+</div></section>
+<section class="band"><div class="in two">
+<div><h2>What learning brings, over 24 new lives</h2>
+<div class="bars" id="bars"></div>
+<p class="note">Mean energy after 400 s, all rules mixed. The range for learning on is a 95 % interval. The other rows have no interval in the result file.</p></div>
+<div><h2>What it does not do yet</h2>
+<p>It learns which smells are food and closes its mouth at bad ones. Some rules tell where a silent tree will be ripe <em>before</em> the animal gets there. The brain does not use them: it opens its mouth at predicted silent trees almost as often as at unpredictable ones (difference 0.04).</p>
+<p>The distance to “told all rules” is what is left to win. The <a href="whisker_orchard.html">2-D orchard</a> goes further: there the rules never end.</p></div>
+</div></section>
+<section class="band" style="background:var(--card)"><div class="in">
+<h2>The eight kinds of rules</h2>
+<p>Energy so far from the trees of each rule, in this life. In a ring with a single rule, the other rows stay at zero.</p>
+<div class="scroll"><table id="rules"></table></div>
+</div></section>
+<section class="band"><div class="in two">
+<div><h2>How to read the ring</h2>
+<p>The colour of a tree is its smell. Grey trees are silent: no smell, and ripe for a tenth of a second only, so the mouth must already be open on arrival. Many silent trees are traps. A dark stretch is night. A signpost must be read for half a second.</p></div>
+<div><h2>How to play</h2>
+<p>Choose “You” as the second animal. It walks by itself. Hold <kbd>Space</kbd> to open the mouth, <kbd>S</kbd> to stop, <kbd>T</kbd> to taste. A taste costs energy and time.</p></div>
+</div></section>
+</main>

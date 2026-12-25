@@ -40,6 +40,8 @@ fn d_hours() -> f64 { 1e9 }
 fn d_snap() -> usize { 50 }
 fn d_true() -> bool { true }
 fn d_fitness() -> String { "relative".into() }
+fn d_plateau_every() -> usize { 10 }
+fn d_plateau_min_gain() -> f64 { 0.01 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Spec {
@@ -89,6 +91,17 @@ pub struct Spec {
     pub learning: bool,
     #[serde(default, rename = "_about")]
     pub about: String,
+    /// batch cl2, early stop (off when plateau_patience = 0): every plateau_every generations the 16 best live on seeds
+    /// 3 000 001..24 (learning on); score = mean over training worlds of (energy - founders' energy) / founders' SD
+    #[serde(default = "d_plateau_every")]
+    pub plateau_every: usize,
+    #[serde(default)]
+    pub plateau_patience: usize,
+    #[serde(default = "d_plateau_min_gain")]
+    pub plateau_min_gain: f64,
+    /// batch cl4: for fitness "normalized", {training world name: [reflex, learn1]} (energy per life, lab/payoff_scan.py)
+    #[serde(default, skip_serializing_if = "std::collections::HashMap::is_empty")]
+    pub norm_ref: std::collections::HashMap<String, Vec<f64>>,
 }
 
 #[derive(Clone)]
@@ -112,9 +125,51 @@ pub fn load_world(path: &str) -> MicroWorld {
     MicroWorld { name, p, species }
 }
 
-/// One life: (energy of meals, good meals, toxic meals, rule-rich meals)
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
-pub struct Life { pub energy: f64, pub good: u32, pub toxic: u32, pub rich: u32 }
+pub use crate::ow::{Life, OwLifeEval};
+
+pub fn live_ow(g: &Genome, w: &MicroWorld, seed: u32, seconds: f64, learning_off: bool, gen_idx: usize) -> OwLifeEval {
+    let mut p = w.p.clone();
+    if learning_off { p.learn_scale = 0.0; }
+    p.ow_gen_idx = gen_idx;
+    p.ow_life_sec = seconds;
+    let one = FoundersFile { world: None, lineages: vec![FounderLineage { name: "g".into(), count: 1, genome: Some(g.clone()), genomes: None }] };
+    let mut wd = World::new(seed, p, w.species.clone(), one);
+    for a in wd.agents.iter_mut() { a.immortal = true; }
+    let n = (seconds / DT).round() as u64;
+    for _ in 0..n { wd.tick(); }
+    let mut l = Life::default();
+    let mut ev = OwLifeEval::default();
+    ev.share_by_mod = vec![0.0; crate::ow::n_mods()];
+    ev.mod_energy = vec![0.0; crate::ow::n_mods()];
+    ev.ref_reflex = vec![0.0; crate::ow::n_mods()];
+    ev.ref_oracle = vec![0.0; crate::ow::n_mods()];
+    if let Some(a) = wd.agents.iter().find(|a| !a.is_pred()) {
+        l.energy = a.food_e; l.good = a.eaten; l.toxic = a.poisoned; l.rich = a.rich_meals;
+        if let Some(ref st) = wd.ow {
+            if let Some(m) = st.metrics.get(&a.id) {
+                ev.share_by_mod = crate::ow::share_by_mod(m, &st.ref_reflex, &st.ref_oracle);
+                ev.surplus = crate::ow::surplus_score(m, &st.ref_reflex, &st.ref_oracle, &st.mod_weights);
+                ev.mod_energy = m.mod_energy.clone();
+                ev.ref_reflex = st.ref_reflex.clone();
+                ev.ref_oracle = st.ref_oracle.clone();
+                ev.ant_idx = m.anticipation_index();
+                ev.rep_transfer = m.first_repeat_transfer();
+                ev.curiosity = m.curiosity_signs();
+                ev.mouth_open_frac = m.mouth_open_frac();
+            }
+        }
+    }
+    ev.life = l;
+    ev
+}
+
+pub fn evaluate_ow_lives(gs: &[Genome], ws: &[MicroWorld], episodes: usize, seed0: u32, seconds: f64, learning_off: bool, gen_idx: usize) -> Vec<Vec<Vec<OwLifeEval>>> {
+    let jobs: Vec<(usize, usize, usize)> = (0..gs.len()).flat_map(|g| (0..ws.len()).flat_map(move |w| (0..episodes).map(move |e| (g, w, e)))).collect();
+    let res: Vec<OwLifeEval> = jobs.par_iter().map(|&(g, w, e)| live_ow(&gs[g], &ws[w], seed0.wrapping_add(e as u32), seconds, learning_off, gen_idx)).collect();
+    let mut out = vec![vec![vec![OwLifeEval::default(); episodes]; ws.len()]; gs.len()];
+    for (&(g, w, e), ev) in jobs.iter().zip(res.into_iter()) { out[g][w][e] = ev; }
+    out
+}
 
 pub fn live(g: &Genome, w: &MicroWorld, seed: u32, seconds: f64, learning_off: bool) -> Life {
     let mut p = w.p.clone();
@@ -196,12 +251,125 @@ pub fn rank_fitness(lives: &[Vec<Vec<Life>>]) -> Vec<f64> {
 }
 
 /// The fitness the spec asks for ("relative" or "rank").
+/// Batch cl4: normalized fitness. Per life, (energy - reflex) / (learn1 - reflex) of its world (0 = the memoryless reflex,
+/// 1 = the one-shot learner; the scripted rows of lab/payoff_scan.py, fixed numbers in the spec), averaged over worlds and
+/// episodes. `refs[w]` = (reflex, learn1) of training world w.
+pub fn normalized_fitness(lives: &[Vec<Vec<Life>>], refs: &[(f64, f64)]) -> Vec<f64> {
+    lives.iter().map(|g| {
+        let mut s = 0.0; let mut k = 0.0;
+        for (w, eps) in g.iter().enumerate() {
+            let (r, l) = refs[w];
+            let d = (l - r).abs().max(1e-9);
+            for e in eps { s += (e.energy - r) / d; k += 1.0; }
+        }
+        if k > 0.0 { s / k } else { 0.0 }
+    }).collect()
+}
+
+/// Batch dh1: as normalized_fitness, but each world's mean score is clipped below at 0 before the mean over worlds, so a
+/// world where the ancestor sits far below the reflex cannot dominate (the cl4 flaw)
+pub fn normalized_fitness_clip0(lives: &[Vec<Vec<Life>>], refs: &[(f64, f64)]) -> Vec<f64> {
+    lives.iter().map(|g| {
+        let mut s = 0.0; let mut k = 0.0;
+        for (w, eps) in g.iter().enumerate() {
+            if eps.is_empty() { continue; }
+            let (r, l) = refs[w];
+            let d = (l - r).abs().max(1e-9);
+            let m = eps.iter().map(|e| (e.energy - r) / d).sum::<f64>() / eps.len() as f64;
+            s += m.max(0.0); k += 1.0;
+        }
+        if k > 0.0 { s / k } else { 0.0 }
+    }).collect()
+}
+
+/// The fitness of a run: its spec's `fitness`, with the training worlds' `norm_ref` for "normalized".
+pub fn fitness_for(spec: &Spec, train: &[MicroWorld], lives: &[Vec<Vec<Life>>]) -> Vec<f64> {
+    if spec.fitness == "ow_surplus" || spec.fitness == "ow_per_rule_surplus" {
+        return relative_fitness(lives);
+    }
+    if spec.fitness == "normalized" {
+        let refs: Vec<(f64, f64)> = train.iter().map(|w| {
+            let v = spec.norm_ref.get(&w.name).unwrap_or_else(|| panic!("normalized fitness: no norm_ref for world {}", w.name));
+            (v[0], v[1])
+        }).collect();
+        return normalized_fitness(lives, &refs);
+    }
+    if spec.fitness == "normalized_clip0" {
+        let refs: Vec<(f64, f64)> = train.iter().map(|w| {
+            let v = spec.norm_ref.get(&w.name).unwrap_or_else(|| panic!("normalized fitness: no norm_ref for world {}", w.name));
+            (v[0], v[1])
+        }).collect();
+        return normalized_fitness_clip0(lives, &refs);
+    }
+    fitness_of(&spec.fitness, lives)
+}
+
 pub fn fitness_of(kind: &str, lives: &[Vec<Vec<Life>>]) -> Vec<f64> {
     match kind {
         "rank" => rank_fitness(lives),
         "relative" => relative_fitness(lives),
-        other => panic!("unknown fitness {:?} (relative or rank)", other),
+        "energy" => lives.iter().map(|g| {
+            let mut s = 0.0; let mut k = 0.0;
+            for eps in g { for e in eps { s += e.energy; k += 1.0; } }
+            if k > 0.0 { s / k } else { 0.0 }
+        }).collect(),
+        other => panic!("unknown fitness {:?} (relative, rank, or energy)", other),
     }
+}
+
+/// Batch da1: the reach of a genome's dopamine signal on the brain it grows in world `w` with seed `seed` (as in a life):
+/// {"reach": share of the postsynaptic cells of plastic synapses with da_near >= 0.5, "n_post", "n_da"}
+pub fn da_reach_of(g: &Genome, w: &MicroWorld, seed: u32) -> serde_json::Value {
+    let one = FoundersFile { world: None, lineages: vec![FounderLineage { name: "g".into(), count: 1, genome: Some(g.clone()), genomes: None }] };
+    let wd = World::new(seed, w.p.clone(), w.species.clone(), one);
+    match wd.agents.iter().find(|a| !a.is_pred()) {
+        Some(a) => {
+            let r = crate::lif::da_reach(&a.net);
+            let pl = crate::lif::da_placement(&a.tis, &a.net);
+            serde_json::json!({"reach": r.map(|x| x.0), "n_post": r.map(|x| x.1), "n_da": a.net.da.len(),
+                "d_nearest_med": pl.map(|x| x.0), "d_centroid_med": pl.map(|x| x.1)})
+        }
+        None => serde_json::json!({"reach": null, "n_post": null, "n_da": 0}),
+    }
+}
+
+/// Batch cl2: plateau decision over the scores of the checks so far (oldest first). A check improves when its score is
+/// above best + min_gain x max(best, 0); the run stops when the last `patience` checks did not improve.
+/// Returns (stop, best score, checks since the last improvement).
+pub fn plateau_stop(scores: &[f64], patience: usize, min_gain: f64) -> (bool, f64, usize) {
+    let mut best = f64::NEG_INFINITY;
+    let mut since = 0usize;
+    for &s in scores {
+        if s > best + min_gain * best.max(0.0) { best = s; since = 0; } else { since += 1; }
+    }
+    (patience > 0 && since >= patience, best, since)
+}
+
+/// Batch cl2: the plateau score of `top` (learning on, seeds 3 000 001..24): mean over the training worlds of
+/// (mean energy - the founders' mean energy) / the founders' SD over the 24 seeds. The founders' numbers are measured once
+/// and kept in OUT/plateau_ref.json. Returns (score, mean energy per world).
+pub fn plateau_score(top: &[Genome], f0: &[Genome], train: &[MicroWorld], seconds: f64, out: &Path) -> (f64, Vec<f64>) {
+    const N: usize = 24;
+    const SEED: u32 = 3_000_001;
+    let per_seed = |gs: &[Genome]| -> Vec<Vec<f64>> {
+        let l = evaluate_lives(gs, train, N, SEED, seconds, false);
+        (0..train.len()).map(|w| (0..N).map(|e| l.iter().map(|g| g[w][e].energy).sum::<f64>() / gs.len() as f64).collect()).collect()
+    };
+    let rf = out.join("plateau_ref.json");
+    let (rm, rs): (Vec<f64>, Vec<f64>) = match fs::read_to_string(&rf).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+        Some(v) => (serde_json::from_value(v["mean"].clone()).unwrap(), serde_json::from_value(v["sd"].clone()).unwrap()),
+        None => {
+            let ps = per_seed(f0);
+            let m: Vec<f64> = ps.iter().map(|x| x.iter().sum::<f64>() / N as f64).collect();
+            let sd: Vec<f64> = ps.iter().zip(&m).map(|(x, mu)| (x.iter().map(|v| (v - mu) * (v - mu)).sum::<f64>() / (N as f64 - 1.0)).sqrt()).collect();
+            write_atomic(&rf, &serde_json::json!({"about": "founders' energy per training world, learning on, seeds 3000001..24", "mean": m, "sd": sd}).to_string());
+            (m, sd)
+        }
+    };
+    let ps = per_seed(top);
+    let means: Vec<f64> = ps.iter().map(|x| x.iter().sum::<f64>() / N as f64).collect();
+    let score = means.iter().zip(rm.iter().zip(&rs)).map(|(m, (r, s))| (m - r) / s.max(1e-9)).sum::<f64>() / means.len().max(1) as f64;
+    (score, means)
 }
 
 fn means(lv: &[Vec<Life>]) -> Vec<Life> {
@@ -233,6 +401,8 @@ struct State {
     ids: Vec<u64>,
     pop: Vec<Genome>,
     stored: Vec<u64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ow_weights: Vec<f64>,
 }
 
 fn append(path: &Path, line: &str) {
@@ -251,7 +421,7 @@ fn stamp() -> String {
     format!("unix {}", t)
 }
 
-fn foragers(ff: &FoundersFile) -> Vec<Genome> {
+pub fn foragers(ff: &FoundersFile) -> Vec<Genome> {
     founder_names(ff).into_iter().map(|x| x.1).collect()
 }
 
@@ -263,7 +433,7 @@ fn founder_names(ff: &FoundersFile) -> Vec<(String, Genome)> {
 }
 
 /// The genome as evaluated: switchable links that the training worlds add (idempotent), cache rebuilt.
-fn prepare(mut g: Genome, w0: &Params) -> Genome {
+pub fn prepare(mut g: Genome, w0: &Params) -> Genome {
     if w0.add_recurrent { genome::add_recurrent(&mut g); }
     if w0.add_assoc { genome::add_assoc(&mut g); }
     if !w0.sense_links.trim().is_empty() { genome::add_sense_links(&mut g, &w0.sense_links); }
@@ -275,8 +445,9 @@ pub fn run(spec_path: &Path, out: &Path, final_only: bool) {
     let spec: Spec = serde_json::from_str(&fs::read_to_string(spec_path).expect("read spec")).expect("parse spec");
     fs::create_dir_all(out).expect("cannot create OUT");
     let t0 = Instant::now();
-    let train: Vec<MicroWorld> = spec.train.iter().map(|s| load_world(s)).collect();
+    let mut train: Vec<MicroWorld> = spec.train.iter().map(|s| load_world(s)).collect();
     let test: Vec<MicroWorld> = spec.test.iter().map(|s| load_world(s)).collect();
+    let ow_active = train.iter().any(|w| w.p.ow_on) || spec.fitness == "ow_surplus" || spec.fitness == "ow_per_rule_surplus";
     let mut mp = train[0].p.clone();
     mp.apply_overrides(&spec.mutation);
     mp.floor_eta = 0.0;
@@ -330,8 +501,13 @@ pub fn run(spec_path: &Path, out: &Path, final_only: bool) {
         append(&progress, &format!("{} start: pop {}, gens {}, {} training worlds x {} episodes x {} s, elite {}, pool {}, cross {}{}",
             stamp(), spec.pop, spec.gens, train.len(), spec.episodes, spec.seconds, spec.elite, spec.parents, spec.cross,
             if spec.learning { "" } else { ", learning off during evolution" }));
-        State { gen: 0, next_id: pop.len() as u64, ids, pop, stored: vec![] }
+        State { gen: 0, next_id: pop.len() as u64, ids, pop, stored: vec![], ow_weights: vec![] }
     };
+    if ow_active && !st.ow_weights.is_empty() {
+        for tw in train.iter_mut() {
+            if tw.p.ow_on { tw.p.ow_weights = st.ow_weights.clone(); }
+        }
+    }
     let mut stored: HashSet<u64> = st.stored.iter().cloned().collect();
     let mut last_fit: Vec<(u64, f64)> = vec![];
 
@@ -340,8 +516,45 @@ pub fn run(spec_path: &Path, out: &Path, final_only: bool) {
         if out.join("STOP").exists() { append(&progress, &format!("{} STOP file found before generation {}", stamp(), st.gen)); break; }
         let tg = Instant::now();
         let seed0 = 1 + ((st.gen * spec.episodes) % 899_000) as u32;
-        let lives = evaluate_lives(&st.pop, &train, spec.episodes, seed0, spec.seconds, !spec.learning);
-        let fit = fitness_of(&spec.fitness, &lives);
+        let ow_evals = if ow_active {
+            Some(evaluate_ow_lives(&st.pop, &train, spec.episodes, seed0, spec.seconds, !spec.learning, st.gen))
+        } else {
+            None
+        };
+        let lives: Vec<Vec<Vec<Life>>> = if let Some(ref evs) = ow_evals {
+            evs.iter().map(|g| g.iter().map(|w| w.iter().map(|e| e.life).collect()).collect()).collect()
+        } else {
+            evaluate_lives(&st.pop, &train, spec.episodes, seed0, spec.seconds, !spec.learning)
+        };
+        let fit: Vec<f64> = if let (true, Some(ref evs)) = (spec.fitness == "ow_per_rule_surplus", &ow_evals) {
+            let weights: Vec<f64> = train.iter().find(|w| w.p.ow_on).map(|w| {
+                let act = crate::ow::active_templates(&w.p);
+                let mut mw = vec![0.0; crate::ow::n_mods()];
+                let mut sw = 0.0;
+                for (i, t) in act.iter().enumerate() {
+                    if let Some(id) = crate::ow::template_idx(t) {
+                        let wt = w.p.ow_weights.get(i).copied().unwrap_or(1.0).max(0.0);
+                        mw[id] = wt; sw += wt;
+                    }
+                }
+                if sw > 0.0 { for x in mw.iter_mut() { *x /= sw; } }
+                mw
+            }).unwrap_or_default();
+            evs.iter().map(|g| {
+                let flat: Vec<OwLifeEval> = g.iter().flat_map(|w| w.iter().cloned()).collect();
+                crate::ow::per_rule_surplus_pooled(&flat, &weights)
+            }).collect()
+        } else if let (true, Some(ref evs)) = (spec.fitness == "ow_surplus", &ow_evals) {
+            evs.iter().map(|g| {
+                let mut s = 0.0; let mut k = 0.0;
+                for eps in g {
+                    for e in eps { s += e.surplus; k += 1.0; }
+                }
+                if k > 0.0 { s / k } else { 0.0 }
+            }).collect()
+        } else {
+            fitness_for(&spec, &train, &lives)
+        };
         let r: Vec<Vec<Life>> = lives.iter().map(|g| means(g)).collect();
         for (i, ws) in r.iter().enumerate() {
             // fit: the selection fitness (spec.fitness); vs_founder: mean energy / the founder's, per world
@@ -356,6 +569,102 @@ pub fn run(spec_path: &Path, out: &Path, final_only: bool) {
         order.sort_by(|&a, &b| fit[b].total_cmp(&fit[a]).then(st.ids[a].cmp(&st.ids[b])));
         last_fit = order.iter().map(|&i| (st.ids[i], fit[i])).collect();
         let pool: Vec<usize> = order.iter().take(spec.parents.min(order.len())).cloned().collect();
+        // ow1: per-generation probe log & Arm B adaptive sampler
+        if let Some(ref evs) = ow_evals {
+            let nm = crate::ow::n_mods();
+            let mut mean_sh = vec![0.0; nm];
+            let mut pool_best_sh = vec![f64::NEG_INFINITY; nm];
+            let mut mean_ant = 0.0; let mut mean_rep = 0.0; let mut mean_mo = 0.0;
+            let mut mean_cur = [0.0f64; 4];
+            let mut cnt = 0.0;
+            let pool_set: HashSet<usize> = pool.iter().copied().collect();
+            for (gi, g) in evs.iter().enumerate() {
+                let mut g_sh = vec![0.0; nm]; let mut gk = 0.0;
+                for eps in g {
+                    for e in eps {
+                        for m in 0..nm {
+                            let v = e.share_by_mod.get(m).copied().unwrap_or(0.0);
+                            mean_sh[m] += v; g_sh[m] += v;
+                        }
+                        mean_ant += e.ant_idx;
+                        mean_rep += e.rep_transfer;
+                        mean_mo += e.mouth_open_frac;
+                        for c in 0..4 { mean_cur[c] += e.curiosity[c]; }
+                        cnt += 1.0; gk += 1.0;
+                    }
+                }
+                if pool_set.contains(&gi) && gk > 0.0 {
+                    for m in 0..nm {
+                        let gm = g_sh[m] / gk;
+                        if gm > pool_best_sh[m] { pool_best_sh[m] = gm; }
+                    }
+                }
+            }
+            if cnt > 0.0 {
+                for m in 0..nm { mean_sh[m] /= cnt; }
+                mean_ant /= cnt; mean_rep /= cnt; mean_mo /= cnt;
+                for c in 0..4 { mean_cur[c] /= cnt; }
+            }
+            for m in 0..nm { if !pool_best_sh[m].is_finite() { pool_best_sh[m] = 0.0; } }
+            let act_templates = train.iter().find(|w| w.p.ow_on).map(|w| crate::ow::active_templates(&w.p)).unwrap_or_default();
+            let cur_weights = train.iter().find(|w| w.p.ow_on).map(|w| w.p.ow_weights.clone()).unwrap_or_default();
+            let best_i = order[0];
+            let mut sh_map = serde_json::Map::new();
+            for (m, &v) in mean_sh.iter().enumerate() {
+                sh_map.insert(crate::ow::mod_name(m).to_string(), serde_json::json!((v * 10000.0).round() / 10000.0));
+            }
+            append(&out.join("ow_probes.jsonl"), &serde_json::json!({
+                "gen": st.gen,
+                "best_surplus": (fit[best_i] * 10000.0).round() / 10000.0,
+                "mean_surplus": (fit.iter().sum::<f64>() / fit.len().max(1) as f64 * 10000.0).round() / 10000.0,
+                "best_energy": (r[best_i].iter().map(|l| l.energy).sum::<f64>() / r[best_i].len().max(1) as f64 * 10.0).round() / 10.0,
+                "mean_energy": (r.iter().map(|ws| ws.iter().map(|l| l.energy).sum::<f64>() / ws.len().max(1) as f64).sum::<f64>() / r.len().max(1) as f64 * 10.0).round() / 10.0,
+                "share_by_mod": sh_map,
+                "anticipation_index": (mean_ant * 10000.0).round() / 10000.0,
+                "first_repeat_transfer": (mean_rep * 10000.0).round() / 10000.0,
+                "curiosity_signs": mean_cur.iter().map(|x| (x * 10000.0).round() / 10000.0).collect::<Vec<_>>(),
+                "mouth_open_frac": (mean_mo * 10000.0).round() / 10000.0,
+                "templates": act_templates,
+                "ow_weights": cur_weights,
+            }).to_string());
+            if train.iter().any(|w| w.p.ow_on && w.p.ow_arm == "adaptive") && st.gen > 0 && st.gen % 10 == 0 && !act_templates.is_empty() {
+                let mut raw = Vec::with_capacity(act_templates.len());
+                for t in &act_templates {
+                    let mid = crate::ow::template_idx(t).unwrap_or(1);
+                    let ms = mean_sh.get(mid).copied().unwrap_or(0.0);
+                    let bs = pool_best_sh.get(mid).copied().unwrap_or(ms);
+                    let gap = (1.0 - ms).clamp(0.0, 1.0);
+                    let learn = (bs - ms).max(0.0);
+                    raw.push(0.05_f64.max(gap * (learn + 0.05)));
+                }
+                let sum: f64 = raw.iter().sum();
+                let norm: Vec<f64> = raw.iter().map(|x| (x / sum * 10000.0).round() / 10000.0).collect();
+                for tw in train.iter_mut() {
+                    if tw.p.ow_on { tw.p.ow_weights = norm.clone(); }
+                }
+                st.ow_weights = norm.clone();
+                append(&out.join("ow_weights.jsonl"), &serde_json::json!({
+                    "gen": st.gen,
+                    "templates": act_templates,
+                    "weights": norm,
+                    "mean_share": act_templates.iter().map(|t| mean_sh[crate::ow::template_idx(t).unwrap_or(1)]).collect::<Vec<_>>(),
+                    "best_share": act_templates.iter().map(|t| pool_best_sh[crate::ow::template_idx(t).unwrap_or(1)]).collect::<Vec<_>>(),
+                }).to_string());
+            }
+        }
+        // batch da1: da_space and reach of every elite, only in runs whose genomes carry the gene (old runs unchanged)
+        if st.pop.iter().any(|g| g.body.da_space.is_some() || g.body.da_rec_out.is_some() || g.body.da_rec_hid.is_some() || g.body.da_cut.is_some()) {
+            let el: Vec<usize> = order.iter().take(spec.elite.min(order.len())).cloned().collect();
+            let rows: Vec<String> = el.par_iter().enumerate().map(|(rank, &i)| {
+                let mut j = da_reach_of(&st.pop[i], &train[0], seed0);
+                j["gen"] = serde_json::json!(st.gen); j["rank"] = serde_json::json!(rank); j["id"] = serde_json::json!(st.ids[i]);
+                j["fit"] = serde_json::json!(fit[i]); j["da_space"] = serde_json::json!(st.pop[i].body.da_space);
+                j["da_rec_out"] = serde_json::json!(st.pop[i].body.da_rec_out); j["da_rec_hid"] = serde_json::json!(st.pop[i].body.da_rec_hid);
+                j["da_cut"] = serde_json::json!(st.pop[i].body.da_cut);
+                j.to_string()
+            }).collect();
+            for r in rows { append(&out.join("da_space.jsonl"), &r); }
+        }
         for &i in &pool {
             if stored.insert(st.ids[i]) {
                 append(&parents_file, &serde_json::json!({"id": st.ids[i], "gen": st.gen, "genome": &st.pop[i]}).to_string());
@@ -379,6 +688,26 @@ pub fn run(spec_path: &Path, out: &Path, final_only: bool) {
             stamp(), st.gen, tg.elapsed().as_secs_f64(), fit[best], st.ids[best],
             r[best].iter().map(|l| l.energy.round()).collect::<Vec<_>>(), mean, fit[*pool.last().unwrap()], pool_vsf,
             (0..r.len()).map(vsf).sum::<f64>() / r.len() as f64, mean_e(&pool), mean_e(&all_idx)));
+        // batch cl2: elites of this generation, and the early stop on a plateau (off when plateau_patience = 0)
+        if spec.plateau_patience > 0 {
+            let el: Vec<serde_json::Value> = order.iter().take(spec.elite.max(1).min(order.len()))
+                .map(|&i| serde_json::json!({"id": st.ids[i], "gen": st.gen, "fit": fit[i], "genome": &st.pop[i]})).collect();
+            write_atomic(&out.join("elites.json"), &serde_json::json!({"gen": st.gen, "elites": el}).to_string());
+            if st.gen % spec.plateau_every.max(1) == 0 {
+                let top: Vec<Genome> = order.iter().take(16.min(order.len())).map(|&i| st.pop[i].clone()).collect();
+                let (score, means) = plateau_score(&top, &f0, &train, spec.seconds, out);
+                append(&out.join("plateau.jsonl"), &serde_json::json!({"gen": st.gen, "score": score, "mean_energy": means}).to_string());
+                let scores: Vec<f64> = fs::read_to_string(out.join("plateau.jsonl")).unwrap_or_default().lines()
+                    .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()).filter_map(|v| v["score"].as_f64()).collect();
+                let (stop, best, since) = plateau_stop(&scores, spec.plateau_patience, spec.plateau_min_gain);
+                if stop {
+                    append(&progress, &format!("{} plateau: no check improved on the best score {:.4} by more than {} x best for {} checks (every {} generations); stopping after generation {}",
+                        stamp(), best, spec.plateau_min_gain, since, spec.plateau_every, st.gen));
+                    st.gen += 1;
+                    break;
+                }
+            }
+        }
         if st.gen + 1 >= spec.gens { st.gen += 1; break; }
         // next generation
         let mut rng = Mulberry32::new(spec.seed.wrapping_mul(2654435761).wrapping_add(st.gen as u32 + 1));
@@ -425,7 +754,7 @@ fn final_test(spec: &Spec, out: &Path, st: &State, last_fit: &[(u64, f64)], f0: 
     let fit: Vec<f64> = if st.ids.iter().all(|id| known.contains_key(id)) {
         st.ids.iter().map(|id| known[id]).collect()
     } else {
-        fitness_of(&spec.fitness, &evaluate_lives(&st.pop, train, spec.episodes, 950_001, spec.seconds, !spec.learning))
+        fitness_for(spec, train, &evaluate_lives(&st.pop, train, spec.episodes, 950_001, spec.seconds, !spec.learning))
     };
     let mut order: Vec<usize> = (0..st.pop.len()).collect();
     order.sort_by(|&a, &b| fit[b].total_cmp(&fit[a]).then(st.ids[a].cmp(&st.ids[b])));
@@ -512,6 +841,72 @@ mod tests {
     fn lv(e: &[f64]) -> Vec<Vec<Vec<Life>>> {
         e.iter().map(|&x| vec![vec![Life { energy: x, ..Life::default() }]]).collect()
     }
+    /// Batch cl2: the plateau rule, and a GA on a flat fitness (0.1-s lives: nobody eats) that stops after `patience` checks;
+    /// with the feature off (absent or patience 0) the run is unchanged.
+    #[test]
+    fn plateau_stop_rule_and_flat_run() {
+        assert_eq!(plateau_stop(&[1.0, 2.0, 2.01, 2.0, 1.5], 3, 0.01), (true, 2.0, 3));
+        assert_eq!(plateau_stop(&[1.0, 2.0, 2.03, 2.0], 3, 0.01), (false, 2.03, 1));
+        assert!(!plateau_stop(&[0.0; 10], 0, 0.01).0);
+        let root = env!("CARGO_MANIFEST_DIR");
+        let tmp = std::env::temp_dir().join(format!("cl2_plateau_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        let spec = |extra: &str| -> String { format!(r#"{{"founders": "{r}/lab/wm_founders.json", "train": ["{r}/lab/track_species.json"], "pop": 6, "gens": 40,
+            "episodes": 1, "seconds": 0.1, "elite": 2, "parents": 3, "final_top": 2, "final_episodes": 1, "seed": 5, "fitness": "rank"{extra}}}"#, r = root, extra = extra) };
+        let run = |name: &str, extra: &str| -> PathBuf {
+            let d = tmp.join(name); fs::create_dir_all(&d).unwrap();
+            let sp = d.join("spec_in.json"); fs::write(&sp, spec(extra)).unwrap();
+            run(&sp, &d.join("out"), false); d.join("out")
+        };
+        let a = run("flat", r#", "plateau_every": 2, "plateau_patience": 3"#);
+        let prog = fs::read_to_string(a.join("progress.txt")).unwrap();
+        assert!(prog.contains("plateau:"), "{}", prog);
+        let checks = fs::read_to_string(a.join("plateau.jsonl")).unwrap().lines().count();
+        assert_eq!(checks, 4, "first check sets the best, then 3 checks without gain");
+        assert!(prog.contains("stopping after generation 6"));
+        assert!(a.join("elites.json").exists() && a.join("final").join("final_genomes.json").exists());
+        let b = run("off_absent", "");
+        let c = run("off_zero", r#", "plateau_patience": 0"#);
+        for f in ["lineage.jsonl", "births.jsonl", "final/final_lives.json"] {
+            assert_eq!(fs::read_to_string(b.join(f)).unwrap(), fs::read_to_string(c.join(f)).unwrap(), "{}", f);
+        }
+        assert!(!b.join("plateau.jsonl").exists() && !b.join("elites.json").exists());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+    /// Batch cl2: trackShuffle keeps the six trees and their species, shuffles their order per life, and is off by default.
+    #[test]
+    fn track_shuffle_permutes_species_order() {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let mut w = load_world(&format!("{}/lab/track_species.json", root));
+        assert!(!w.p.track_shuffle);
+        let order = |w: &MicroWorld, seed: u32| -> Vec<usize> {
+            let wd = World::new(seed, w.p.clone(), w.species.clone(), FoundersFile { world: None, lineages: vec![] });
+            let mut t: Vec<(i64, usize)> = wd.trees.iter().map(|t| ((t.x * 10.0) as i64, t.sp)).collect(); t.sort(); t.iter().map(|x| x.1).collect()
+        };
+        let fixed: Vec<Vec<usize>> = (1..=20).map(|s| order(&w, s)).collect();
+        assert!(fixed.iter().all(|o| o == &vec![0, 1, 2, 0, 1, 2]));
+        w.p.track_shuffle = true;
+        let sh: Vec<Vec<usize>> = (1..=20).map(|s| order(&w, s)).collect();
+        for o in &sh { let mut c = o.clone(); c.sort(); assert_eq!(c, vec![0, 0, 1, 1, 2, 2]); }
+        assert!(sh.iter().any(|o| o != &vec![0, 1, 2, 0, 1, 2]));
+    }
+    /// Batch cl4: the normalized fitness is 0 at the reflex, 1 at the one-shot learner, per world, averaged.
+    #[test]
+    fn normalized_fitness_clip0_floor() {
+        let l = |e: f64| Life { energy: e, ..Life::default() };
+        // world 0 far below the reflex (score -5), world 1 at +0.5: clipped mean = (0 + 0.5) / 2
+        let lives = vec![vec![vec![l(-400.0)], vec![l(0.0)]]];
+        let f = normalized_fitness_clip0(&lives, &[(100.0, 200.0), (-50.0, 50.0)]);
+        assert!((f[0] - 0.25).abs() < 1e-12);
+    }
+    #[test]
+    fn normalized_fitness_scale() {
+        let l = |e: f64| Life { energy: e, ..Life::default() };
+        let lives = vec![vec![vec![l(100.0), l(100.0)], vec![l(-50.0)]], vec![vec![l(300.0), l(200.0)], vec![l(50.0)]]];
+        let f = normalized_fitness(&lives, &[(100.0, 300.0), (-50.0, 50.0)]);
+        assert_eq!(f[0], 0.0);
+        assert!((f[1] - (1.0 + 0.5 + 1.0) / 3.0).abs() < 1e-12);
+    }
     #[test]
     fn rank_fitness_bounded_and_ties_half() {
         // a seed where nobody eats except one genome: relative fitness explodes, rank fitness does not
@@ -520,5 +915,16 @@ mod tests {
         assert!(relative_fitness(&lv(&[0.0, 0.0, 0.0, 50.0]))[3] > 3.9);
         let r = rank_fitness(&lv(&[3.0, 1.0, 2.0]));
         assert_eq!(r, vec![1.0, 0.0, 0.5]);
+    }
+    #[test]
+    fn energy_fitness_is_raw_mean_energy() {
+        let l = |e: f64| Life { energy: e, ..Life::default() };
+        let lives = vec![
+            vec![vec![l(-100.0), l(300.0)]],
+            vec![vec![l(-500.0), l(-100.0)]],
+            vec![vec![l(0.0), l(0.0)]],
+        ];
+        let f = fitness_of("energy", &lives);
+        assert_eq!(f, vec![100.0, -300.0, 0.0]);
     }
 }

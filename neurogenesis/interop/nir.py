@@ -19,7 +19,7 @@ from typing import Optional, Union
 import numpy as np
 
 from ..spiking.network import NeuronData, SNNNetwork, SynapseData
-from .core import ExportReport, register_format, require
+from .core import ExportReport, register_format, require, require_simple
 from .dynamics import (
     APPROXIMATION,
     DEFAULT_C_M,
@@ -83,6 +83,7 @@ def export_nir(
         Optional feedforward input weight matrix connecting input channels to LIF neurons.
     """
     nir = require("nir", "nir")
+    require_simple(net)
 
     if dt <= 0 or not np.isfinite(dt):
         raise ValueError(f"dt must be positive (> 0) and finite, got {dt}")

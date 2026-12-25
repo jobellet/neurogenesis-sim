@@ -1,8 +1,9 @@
 """Neuron models over one shared transmission layer (synapses, delays, drivers): choose the level of biophysical detail
 per simulation; estimate its cost first with neurogenesis.cost."""
 from . import hh, hh_table, lif_int, two_compartment
+from .active_dendrite import ActiveDendrite
 
-MODELS = {m.name: m for m in (lif_int, two_compartment, hh, hh_table)}
+MODELS = {m.name: m for m in (lif_int, two_compartment, hh, hh_table, ActiveDendrite())}
 
 
 def get_model(name):

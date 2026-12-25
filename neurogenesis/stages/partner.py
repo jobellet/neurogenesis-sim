@@ -18,19 +18,54 @@ class PartnerSelectStage:
     or an explicit per-cell integer list. A synapse from channel i onto channel j survives with probability
     `compat[i][j]` (a `Param` matrix, entries clipped to [0, 1]); the others are removed. Applies to the synapses present
     (from `grow_axons`, `arbor_synapses` or `connect_by_hand`); synapses with a channel outside the matrix are kept.
-    Neutral default: no `compat` = no-op. The identity_expression rule of `grow_axons` is the special case of an
+    Transmitter-receptor match (P2): with a pharmacology `profile`, a synapse whose target expresses, above
+    `min_level` (0), no receptor for a transmitter that its source releases survives with the extra factor `unmatched`
+    (0) only; run `set_transmitters` and `express_receptors` before it, `assign_receptors` after it.
+    Neutral default: no `compat` and no `profile` = no-op. The identity_expression rule of `grow_axons` is the special case of an
     identity matrix. One uniform draw per synapse from the stage's stream; O(E).
     """
 
     @classmethod
     def cost(cls, N: int, E: int, params: Dict[str, Any]) -> Tuple[int, int]:
+        if params.get("profile") is not None:
+            return E * 104 + N * 4, E * 56 + N
         return E * 24 + N * 4, E * 8 + N
+
+    @staticmethod
+    def _match(tissue, params, genome, fields):
+        """Per synapse: does the target express a receptor for a transmitter of the source?"""
+        from neurogenesis.pharmacology import load_profile
+        c = tissue.connectivity
+        profile = load_profile(resolve(params["profile"], genome, fields))
+        rex = tissue.receptor_expression
+        if rex.shape[1] != len(profile.receptors):
+            raise ValueError(f"partner_select: receptor_expression has {rex.shape[1]} columns, profile {profile.id!r} "
+                             f"has {len(profile.receptors)} receptors (run express_receptors first)")
+        level = float(resolve(params.get("min_level", 0.0), genome, fields))
+        need = np.asarray([profile.bit(r.transmitter) if r.transmitter else 0 for r in profile.receptors], np.int64)
+        released = tissue.transmitter.astype(np.int64)[c.pre] & 0x7F
+        return (((released[:, None] & need[None, :]) != 0) & (rex[c.post] > level)).any(1)
 
     def run(self, tissue: Tissue, params: Dict[str, Any], genome: Dict[str, Any], fields: Dict[str, Any],
             rng: np.random.Generator) -> Tissue:
         conn = tissue.connectivity
-        if params.get("compat") is None or conn is None or len(conn.pre) == 0:
+        profile = params.get("profile") is not None
+        if (params.get("compat") is None and not profile) or conn is None or len(conn.pre) == 0:
             return tissue
+        p = np.ones(len(conn.pre))
+        if params.get("compat") is not None:
+            p = self._channel_probability(tissue, params, genome, fields)
+        if profile:
+            unmatched = min(1.0, max(0.0, float(resolve(params.get("unmatched", 0.0), genome, fields))))
+            p = np.where(self._match(tissue, params, genome, fields), p, p * unmatched)
+        keep = rng.random(len(conn.pre)) < p
+        if not keep.all():
+            tissue.connectivity = conn.take(keep)
+        return tissue
+
+    @staticmethod
+    def _channel_probability(tissue, params, genome, fields):
+        conn = tissue.connectivity
         compat = np.clip(np.asarray(resolve(params["compat"], genome, fields), dtype=np.float64), 0.0, 1.0)
         if compat.ndim != 2:
             raise ValueError("partner_select: compat must be a (pre channels x post channels) matrix")
@@ -52,10 +87,7 @@ class PartnerSelectStage:
         inside = (ci >= 0) & (ci < compat.shape[0]) & (cj >= 0) & (cj < compat.shape[1])
         p = np.ones(len(conn.pre))
         p[inside] = compat[ci[inside], cj[inside]]
-        keep = rng.random(len(conn.pre)) < p
-        if not keep.all():
-            tissue.connectivity = conn.take(keep)
-        return tissue
+        return p
 
 
 @register_stage("bilinear_select")

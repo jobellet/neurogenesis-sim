@@ -235,3 +235,38 @@ def test_cost_grows_with_steps_and_neighbour_terms():
     assert MigrateStage.cost(1000, 0, {"steps": Const(4)})[1] == 4 * base[1]
     adh = {"adhesion": Const([[1.0]])}
     assert SortStage.cost(1000, 0, dict(adh, steps=Const(10)))[1] > SortStage.cost(1000, 0, adh)[1]
+
+
+def _corticogenesis(target, order=(0, 1, 2)):
+    """Cohorts leave the ventricular zone (z < 0.2) one after the other and climb along z through three layers."""
+    from neurogenesis.fields.core import AnalyticField, LayerStackField
+    from neurogenesis.params import Expr
+    fields = {"layers": LayerStackField(AnalyticField("z"), [0.4, 0.2, 0.2, 0.2], labels=[0, 1, 2, 3])}
+    rng = np.random.default_rng(3)
+    t = Tissue.empty()
+    after_own_wave = []
+    for k in order:
+        n = 80
+        t.add_cells(n, positions=np.c_[rng.random((n, 2)), 0.2 * rng.random(n)], birth_stage=np.full(n, k, np.int32))
+        t = MigrateStage().run(t, {"steps": Const(60), "speed": Const(0.02), "direction": Const([0.0, 0.0, 1.0]),
+                                   "layer_field": Const("layers"), "target_layer": Expr(target)}, {}, fields, rng)
+        after_own_wave.append(t.positions[t.birth_stage == k].copy())
+    return t, fields["layers"].values(t.positions)[:, 0], after_own_wave
+
+
+def test_migrate_alone_builds_inside_out_layers():
+    """Later-born neurons pass the earlier ones and settle above them (Rakic 1974, Science): with a layer target set
+    by birth order, `migrate` alone puts every cohort in its own layer, deep to superficial."""
+    t, layer, settled = _corticogenesis("birth_stage + 1")
+    assert np.array_equal(layer, t.birth_stage + 1)
+    depth = [t.positions[t.birth_stage == k, 2] for k in range(3)]
+    assert depth[0].max() < depth[1].min() and depth[1].max() < depth[2].min()
+    for k in range(3):                                   # settled cells do not move while later cohorts pass
+        assert np.array_equal(t.positions[t.birth_stage == k], settled[k])
+
+
+def test_migrate_with_inverted_targets_builds_outside_in_layers():
+    """Control: the order of the layers comes from the target, not from the order of arrival."""
+    t, layer, _ = _corticogenesis("3 - birth_stage")
+    assert np.array_equal(layer, 3 - t.birth_stage)
+    assert t.positions[t.birth_stage == 0, 2].min() > t.positions[t.birth_stage == 2, 2].max()

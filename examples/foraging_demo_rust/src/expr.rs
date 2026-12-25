@@ -8,6 +8,8 @@ pub enum VarKind {
 X, Y, Z,
 Type, Region, Role, Io, Sign, Gen, Cycling, Birth, Btime, Parent, Clone, Tx, Alive, N,
 InDeg, OutDeg,
+/// the genome's da_cut gene (absent = 0.25), batch da2
+DaCut,
 Expr(usize),
 Field(String),
 Rec(usize),
@@ -287,6 +289,7 @@ match t.as_str() {
 "tx" => return Ok(ExprNode::Var(VarKind::Tx)),
 "alive" => return Ok(ExprNode::Var(VarKind::Alive)),
 "N" => return Ok(ExprNode::Var(VarKind::N)),
+"da_cut" => return Ok(ExprNode::Var(VarKind::DaCut)),
 "in_deg" => { self.needs_deg = true; return Ok(ExprNode::Var(VarKind::InDeg)); }
 "out_deg" => { self.needs_deg = true; return Ok(ExprNode::Var(VarKind::OutDeg)); }
 _ => {
@@ -458,6 +461,7 @@ VarKind::Alive => t.alive[i] as f64,
 VarKind::N => t.n as f64,
 VarKind::InDeg => in_deg.map(|d| d[i] as f64).unwrap_or(0.0),
 VarKind::OutDeg => out_deg.map(|d| d[i] as f64).unwrap_or(0.0),
+VarKind::DaCut => t.da_cut.unwrap_or(0.25),
 VarKind::Expr(c) => t.expr[i].get(*c).copied().unwrap_or(0.0),
 VarKind::Rec(r) => t.rec[i][*r],
 VarKind::Field(name) => match t.fields.get(name) {

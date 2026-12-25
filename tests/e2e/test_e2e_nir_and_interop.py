@@ -733,7 +733,8 @@ class TestTier2BoundaryAndErrors:
             import_connectome(
                 toy_connectome_dir / "toy_e2e.json",
                 directory=toy_connectome_dir,
-                max_delay=500,  # 105 has distance 500, so exactly equal to max_delay
+                conduction_velocity=2.0,
+                max_delay=250,  # 105 has distance 500, so 250 ticks: exactly equal to max_delay
                 log=lambda s: None,
             )
         assert not any("clipped" in str(w.message) for w in recorded)
@@ -745,7 +746,8 @@ class TestTier2BoundaryAndErrors:
             import_connectome(
                 toy_connectome_dir / "toy_e2e.json",
                 directory=toy_connectome_dir,
-                max_delay=499,
+                conduction_velocity=2.0,
+                max_delay=249,
                 log=lambda s: None,
             )
         assert any("clipped" in str(w.message) for w in recorded)

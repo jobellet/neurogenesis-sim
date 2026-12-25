@@ -104,3 +104,30 @@ def test_sparse_guidance_defaults_match_grow_axons():
         assert len(run({}, exact)[0]) == 0  # p0 defaults to 0: no synapses
         a, b = run({"p0": 0.5}, exact), run({"p0": 0.5, "sigma": 0.1}, exact)  # sigma defaults to 0.1
         assert len(a[0]) > 0 and all(np.array_equal(x, y) for x, y in zip(a, b))
+
+
+def test_a_new_probability_rule_needs_a_per_pair_form_and_then_gives_the_dense_statistics():
+    from neurogenesis.development.rules import PAIR_RULES, RULES, register
+
+    def near(ctx):                       # half the probability for targets in the upper half of the box
+        ctx.p = ctx.p * np.where(ctx.pos_dst[:, 0] > 0.5, 0.5, 1.0)[None, :]
+
+    rng = np.random.default_rng(0)
+    pos = rng.random((1500, 3))
+
+    def run(exact):
+        ctx = GuidanceContext("A", "A", pos, pos, np.zeros(1500, bool), None, {"sigma": 0.08, "p0": 0.6}, target=pos.copy())
+        return sparse_guidance(ctx, MockPlan({"probability": ["no_autapse", "test_near"]}), np.random.default_rng(3), exact=exact)
+    try:
+        register("probability", "test_near")(near)
+        with pytest.raises(NotImplementedError, match="per-pair form"):
+            run(False)
+        register("probability", "test_near", pairs=lambda ctx, i, j: np.where(ctx.pos_dst[j, 0] > 0.5, 0.5, 1.0))(near)
+        (i, j, p), (di, dj, dp) = run(False), run(True)
+        assert not np.any(i == j) and abs(len(i) / len(di) - 1) < 0.05
+        dense = {(a, b): q for a, b, q in zip(di, dj, dp)}
+        same = [(q, dense[(a, b)]) for a, b, q in zip(i, j, p) if (a, b) in dense]
+        assert len(same) > 100 and np.allclose(*np.array(same).T)
+        assert abs(np.mean(pos[j, 0] > 0.5) - np.mean(pos[dj, 0] > 0.5)) < 0.03
+    finally:
+        RULES["probability"].pop("test_near", None), PAIR_RULES.pop("test_near", None)

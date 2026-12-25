@@ -2,7 +2,7 @@
 
 A `Fit(target, init, lo, hi)` param is a free number named `target`. Its fitted value is stored in the genome under
 `params.FIT_KEY` ({target: value}), so `resolve` and `run_schedule` use it everywhere the Fit appears; without a
-fitted value it resolves to `init`. `fit()` searches the values that make the developed tissue match measured targets:
+fitted value it resolves to `init`. `fit()` searches the values that make the developed tissue match measured targets::
 
     targets = [{"metric": "cell_count", "value": 800, "scale": 50},
                {"metric": "layer_thickness", "cell_type": 1, "axis": 2, "value": 0.2, "scale": 0.02}]
@@ -131,17 +131,75 @@ def _firing_rate(t: Tissue, o: Dict[str, Any]) -> float:
     return float(spikes[:, idx].sum() * 1000.0 / (ticks * max(1, len(idx))))
 
 
-def _subgraph(t: Tissue, o: Dict[str, Any]):
-    """(pre, post, n) of the connections among the selected cells, renumbered 0..n-1."""
+_RASTERS: Optional[Dict[Any, np.ndarray]] = None              # rasters shared by the targets of one `target_loss` call
+
+
+def _spike_raster(t: Tissue, o: Dict[str, Any]) -> np.ndarray:
+    """(ticks, cells) raster of a `lif_int` run of `warmup` (default 200) + `ticks` (default 2000) ticks, without the
+    warm-up. Input: a constant `ext_current` to all cells, and with `events` (ms after the warm-up) a current `amplitude`
+    for `duration` ms (default 10) to the cells selected by `input_region` / `input_cell_type`."""
+    from .stages.refinement import simulate_tissue
+    ticks, warmup = int(o.get("ticks", 2000)), int(o.get("warmup", 200))
+    events = np.asarray(o.get("events", ()), np.float64)
+    key = (ticks, warmup, int(o.get("ext_current", 0)), int(o.get("sim_seed", 0)), tuple(events.tolist()),
+           repr([o.get(k) for k in ("amplitude", "duration", "input_region", "input_cell_type")]))
+    if _RASTERS is not None and key in _RASTERS:
+        return _RASTERS[key]
+    n = len(t.alive)
+    ext = np.full(n, int(o.get("ext_current", 0)), np.int32)
+    if len(events):
+        on = np.zeros(warmup + ticks, bool)
+        for e in np.round(events).astype(int) + warmup:
+            on[max(0, e):max(0, e + int(o.get("duration", 10)))] = True
+        ext = np.tile(ext, (warmup + ticks, 1))
+        ext[np.ix_(on, select(t, o, "input_"))] += int(o.get("amplitude", 0))
+    out = simulate_tissue(t, warmup + ticks, int(o.get("sim_seed", 0)), ext)[warmup:]
+    if _RASTERS is not None:
+        _RASTERS[key] = out
+    return out
+
+
+@register_metric("spike_statistic")
+def _spike_statistic(t: Tissue, o: Dict[str, Any]) -> float:
+    """One statistic of the selected cells in a `lif_int` run (`_spike_raster`: ticks, warmup, ext_current, events ...):
+    `statistic` = rate (Hz), cv (of the inter-spike intervals) or pair_correlation (in bins of `bin_ms`, default 20). 0
+    where the network is too silent for it."""
+    from .analysis.spikes import spike_statistics
+    name = o.get("statistic", "rate")
+    if name not in ("rate", "cv", "pair_correlation"):
+        raise ValueError(f"unknown spike statistic {name!r} (rate, cv, pair_correlation)")
+    t = copy.deepcopy(t)
+    t.compact()
+    value = spike_statistics(_spike_raster(t, o), select(t, o), int(o.get("bin_ms", 20)))[name]
+    return value if np.isfinite(value) else 0.0
+
+
+@register_metric("psth_distance")
+def _psth_distance(t: Tissue, o: Dict[str, Any]) -> float:
+    """Root mean square difference (Hz) between the event histogram of the selected cells and `reference` (Hz per bin of
+    `bin_ms`, default 10, from `before` ms ahead of the event). The events and the current they switch on are those of
+    `_spike_raster`."""
+    from .analysis.spikes import psth
+    ref = np.asarray(o["reference"], np.float64)
+    before, bin_ms = float(o.get("before", 100.0)), float(o.get("bin_ms", 10.0))
+    t = copy.deepcopy(t)
+    t.compact()
+    _, rate = psth(_spike_raster(t, o), o["events"], before, len(ref) * bin_ms - before, bin_ms, select(t, o))
+    return float(np.sqrt(np.mean((rate - ref) ** 2)))
+
+
+def _subgraph(t: Tissue, o: Dict[str, Any], weights: bool = False):
+    """(pre, post, n) of the connections among the selected cells, renumbered 0..n-1; with `weights`, also their weights."""
     idx = select(t, o)
     lut = np.full(len(t.alive), -1, np.int64)
     lut[idx] = np.arange(len(idx))
     c = t.connectivity
     if c is None or len(c.pre) == 0:
-        return np.zeros(0, np.int64), np.zeros(0, np.int64), len(idx)
+        none = np.zeros(0, np.int64)
+        return (none, none, len(idx)) + ((none,) if weights else ())
     a, b = lut[c.pre], lut[c.post]
     m = (a >= 0) & (b >= 0)
-    return a[m], b[m], len(idx)
+    return (a[m], b[m], len(idx)) + ((c.weight[m],) if weights else ())
 
 
 @register_metric("reciprocity")
@@ -167,6 +225,70 @@ def _simplex_count(t: Tissue, o: Dict[str, Any]) -> float:
     dim = int(o.get("dim", 2))
     v = float(directed_simplices(*_subgraph(t, o), max_dim=dim)[dim])
     return float(np.log10(1.0 + v)) if o.get("log", False) else v
+
+
+@register_metric("weight_distribution")
+def _weight_distribution(t: Tissue, o: Dict[str, Any]) -> float:
+    """Distribution of connection strengths among the selected cells (`analysis.connectome.weight_distribution`); options
+    `measure`: log_sd (default), log_mean, mean, sd, cv, skew, gini or top_share; `sign`: 1 (excitatory, default) or -1.
+    0 without connections."""
+    from .analysis.connectome import weight_distribution
+    pre, post, n, w = _subgraph(t, o, weights=True)
+    v = float(weight_distribution(pre, post, w, n, int(o.get("sign", 1)))[o.get("measure", "log_sd")])
+    return v if np.isfinite(v) else 0.0
+
+
+@register_metric("motif")
+def _motif(t: Tissue, o: Dict[str, Any]) -> float:
+    """3-cell motif `motif` (name in `analysis.connectome.MOTIFS`, default "030T", the feed-forward triangle) among the
+    selected cells; `measure`: ratio (default, count over the count expected from independent pairs; 0 if none is
+    expected) or count."""
+    from .analysis.connectome import motif_ratios, triad_census
+    name, measure = str(o.get("motif", "030T")), o.get("measure", "ratio")
+    if measure not in ("ratio", "count"):
+        raise ValueError(f"motif: unknown measure {measure!r} (use 'ratio' or 'count')")
+    v = float((triad_census if measure == "count" else motif_ratios)(*_subgraph(t, o))[name])
+    return v if np.isfinite(v) else 0.0
+
+
+@register_metric("receptive_field")
+def _receptive_field(t: Tissue, o: Dict[str, Any]) -> float:
+    """Receptive fields of the post cells (`post_region`, `post_cell_type`) in the sheet of the pre cells (`pre_...`),
+    `analysis.receptive_fields`. `measure`: size (default; mean s.d. in space units), elongation (mean, 1 = round), stimuli
+    (mean number of effective inputs or spots), map_r2 (order of the map, 0 to 1), map_scatter, or driven (share of the
+    cells with a field). `source`: "wiring" (default; direct excitatory synapses) or "spikes" (counts of a `lif_int`
+    simulation in response to `spots` x `spots` spots, default 8, of `spot_radius`, each `ticks` long, default 50, after
+    `blank` ticks, default 50, with current `ext_current`, default 400, into the inputs; the count without a stimulus is
+    subtracted). `axes` of the sheet: default [0, 1]. 0 without fields."""
+    from .analysis.receptive_fields import field_moments, spot_stimuli, topography, wiring_matrix
+    measure, source, axes = o.get("measure", "size"), o.get("source", "wiring"), list(o.get("axes", (0, 1)))
+    if measure not in ("size", "elongation", "stimuli", "map_r2", "map_scatter", "driven"):
+        raise ValueError(f"receptive_field: unknown measure {measure!r}")
+    if source not in ("wiring", "spikes"):
+        raise ValueError(f"receptive_field: unknown source {source!r} (use 'wiring' or 'spikes')")
+    pre, post = select(t, o, "pre_"), select(t, o, "post_")
+    if len(pre) == 0 or len(post) == 0 or len(t.connectivity.pre) == 0:
+        return 0.0
+    if source == "wiring":
+        c = t.connectivity
+        where, responses = t.positions[pre][:, axes], wiring_matrix(c.pre, c.post, c.weight, pre, post)
+    else:
+        from .spiking.batch import simulate_counts
+        row = np.cumsum(t.alive) - 1                              # the network has the living cells only
+        where, lit = spot_stimuli(t.positions[pre][:, axes], int(o.get("spots", 8)), o.get("spot_radius"))
+        ext = np.zeros((len(where) + 1, int(t.alive.sum())), np.int32)
+        ext[1:, row[pre]] = lit * int(o.get("ext_current", 400))
+        counts = simulate_counts([t.to_network()], [ext], ticks=int(o.get("ticks", 50)), blank=int(o.get("blank", 50)))[0]
+        responses = (counts[1:].astype(float) - counts[0])[:, row[post]]
+    f = field_moments(where, responses)
+    if measure in ("map_r2", "map_scatter"):
+        v = topography(t.positions[post][:, axes], f["centre"])[{"map_r2": "r2", "map_scatter": "scatter"}[measure]]
+        return float(v) if np.isfinite(v) else 0.0
+    if measure == "driven":
+        return float(np.isfinite(f["size"]).mean())
+    v = np.asarray(f[measure], float)
+    v = v[np.isfinite(v)]
+    return float(v.mean()) if len(v) else 0.0
 
 
 @register_metric("arbor")
@@ -200,8 +322,32 @@ def _barcode_distance(t: Tissue, o: Dict[str, Any]) -> float:
     return barcode_distance(pooled, ref)
 
 
+@register_metric("temporal_barcode_distance")
+def _temporal_barcode_distance(t: Tissue, o: Dict[str, Any]) -> float:
+    """Mean distance over growth steps between the pooled barcodes of the selected cells' growing arbors and a reference
+    `bars` ({step: [[birth, death], ...]}); `feature` radial (default) or path. The arbors need `record_growth`. Use with
+    value 0."""
+    from .analysis.morphology import pooled_bars, temporal_barcode_distance, temporal_barcodes
+    ref = {int(k): np.asarray(b, float).reshape(-1, 2) for k, b in o["bars"].items()}
+    m = t.morphology
+    if m is None or m.n_nodes == 0:
+        return temporal_barcode_distance({}, ref)
+    bars = temporal_barcodes(m, sorted(ref), o.get("feature", "radial"), select(t, o))
+    return temporal_barcode_distance({k: pooled_bars(b) for k, b in bars.items()}, ref)
+
+
 def target_loss(tissue: Tissue, targets: Sequence[Dict[str, Any]]) -> Tuple[float, List[float]]:
-    """(sum_k weight ((metric - value) / scale)^2, list of metric values) of one tissue."""
+    """(sum_k weight ((metric - value) / scale)^2, list of metric values) of one tissue. Targets that need the same
+    simulation share it."""
+    global _RASTERS
+    outer, _RASTERS = _RASTERS, {}
+    try:
+        return _target_loss(tissue, targets)
+    finally:
+        _RASTERS = outer
+
+
+def _target_loss(tissue: Tissue, targets: Sequence[Dict[str, Any]]) -> Tuple[float, List[float]]:
     loss, values = 0.0, []
     for tg in targets:
         m_name = tg.get("metric") or tg.get("target")
@@ -227,13 +373,56 @@ def with_fit(genome: Dict[str, Any], values: Dict[str, float]) -> Dict[str, Any]
     return g
 
 
-def evaluate(project: Dict[str, Any], genome: Dict[str, Any], targets: Sequence[Dict[str, Any]],
-             seeds: Sequence[int]) -> Tuple[float, List[List[float]]]:
-    """Mean target loss over development seeds, and the metric values per seed."""
+class HeldOutError(RuntimeError):
+    """A target or a dataset marked as held out was given to code that fits."""
+
+
+def refuse_held_out(targets: Sequence[Dict[str, Any]]) -> None:
+    """Raises `HeldOutError` when a target carries `"held_out": true` (see `neurogenesis.study`)."""
+    held = [str(t.get("name") or t.get("metric") or t.get("target")) for t in targets if t.get("held_out")]
+    if held:
+        raise HeldOutError(f"held-out targets cannot be used for fitting: {', '.join(held)} (evaluate them once, after "
+                           "the fit, with neurogenesis.study)")
+
+
+def in_condition(project: Dict[str, Any], genome: Dict[str, Any], condition: Dict[str, Any]
+                 ) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """(project, genome) of an experimental condition: `genome` entries merged over the genome (nested dicts merge), and
+    the stages named in `skip` left out. Every other stage keeps its random stream, which depends on its name."""
+    unknown = set(condition) - {"genome", "skip", "description"}
+    if unknown:
+        raise ValueError(f"unknown entries in a condition: {sorted(unknown)} (known: genome, skip, description)")
+
+    def merge(a, b):
+        return {**a, **{k: merge(a[k], v) if isinstance(v, dict) and isinstance(a.get(k), dict) else v for k, v in b.items()}}
+    skip = set(condition.get("skip", ()))
+    names = [c.get("name", f"stage_{i}") for i, c in enumerate(project.get("schedule", []))]
+    if skip - set(names):
+        raise ValueError(f"a condition skips stages that the schedule does not have: {sorted(skip - set(names))}")
+    kept = [dict(c, name=n) for n, c in zip(names, project.get("schedule", [])) if n not in skip]
+    return dict(project, schedule=kept), merge(copy.deepcopy(genome), condition.get("genome", {}))
+
+
+def evaluate(project: Dict[str, Any], genome: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Sequence[int],
+             conditions: Optional[Dict[str, Dict[str, Any]]] = None) -> Tuple[float, List[List[float]]]:
+    """Mean target loss over development seeds, and the metric values per seed. A target with a `condition` is measured
+    on tissue grown in that entry of `conditions` (`in_condition`, e.g. a mutant); the others on the project as it is."""
     from .stages.base import run_schedule
+    groups: Dict[Optional[str], List[int]] = {}
+    for i, t in enumerate(targets):
+        groups.setdefault(t.get("condition"), []).append(i)
+    missing = sorted(set(groups) - {None} - set(conditions or {}))
+    if missing:
+        raise ValueError(f"targets name conditions that are not defined: {missing}")
+    setups = {c: (project, genome) if c is None else in_condition(project, genome, conditions[c]) for c in groups}
     losses, values = [], []
     for s in seeds:
-        loss, v = target_loss(run_schedule(project, genome, int(s)), targets)
+        loss, v = 0.0, [0.0] * len(targets)
+        for c, members in groups.items():
+            part, found = target_loss(run_schedule(*setups[c], int(s)), [targets[i] for i in members])
+            loss += part
+            for i, x in zip(members, found):
+                v[i] = x
         losses.append(loss)
         values.append(v)
     return float(np.mean(losses)), values
@@ -287,12 +476,14 @@ def cmaes(f: Callable[[np.ndarray], float], x0: np.ndarray, sigma0: float = 0.3,
 
 
 def jacobian(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], genome: Optional[Dict[str, Any]] = None,
-             seeds: Sequence[int] = (0, 1, 2), rel_step: float = 0.05) -> Tuple[np.ndarray, List[str]]:
+             seeds: Sequence[int] = (0, 1, 2), rel_step: float = 0.05,
+             conditions: Optional[Dict[str, Dict[str, Any]]] = None) -> Tuple[np.ndarray, List[str]]:
     """Sensitivity of the target metrics (mean over development seeds) to each Fit param, by central differences over
     +/- `rel_step` of the param's range (one-sided at a bound), around the genome's fitted values or the inits.
     Returns (matrix of shape targets x Fit params, in metric units per full range of the param; Fit names in order).
     Development is deterministic for given seeds, so a param that changes nothing gives exactly 0. Costs
     2 x params x seeds developments."""
+    refuse_held_out(targets)
     genome = genome or {}
     fits = collect_fits(project)
     if not fits:
@@ -304,7 +495,7 @@ def jacobian(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], genome:
 
     def mean_metrics(x):
         vals = {f[0]: float(v) for f, v in zip(fits, lo + x * span)}
-        return np.mean(np.asarray(evaluate(project, with_fit(genome, vals), targets, seeds)[1], np.float64), axis=0)
+        return np.mean(np.asarray(evaluate(project, with_fit(genome, vals), targets, seeds, conditions)[1], np.float64), axis=0)
 
     J = np.zeros((len(targets), len(fits)))
     for j in range(len(fits)):
@@ -348,15 +539,17 @@ class FitResult:
 def fit(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Sequence[int] = (0, 1, 2),
         genome: Optional[Dict[str, Any]] = None, iterations: int = 30, popsize: Optional[int] = None,
         sigma0: float = 0.3, seed: int = 0, log: Optional[Callable[[dict], None]] = None,
-        check_identifiability: bool = True) -> FitResult:
+        check_identifiability: bool = True, conditions: Optional[Dict[str, Dict[str, Any]]] = None) -> FitResult:
     """Fits every Fit param of the project (`collect_fits`) to the targets with CMA-ES, starting from their init (or
     the values already in the genome). Deterministic for given seeds. A project without Fit params is evaluated as is.
     With `check_identifiability` (default) the Jacobian at the start is computed first (2 x params x seeds extra
-    developments) and a warning names every Fit param that moves no target and every target no Fit param moves."""
+    developments) and a warning names every Fit param that moves no target and every target no Fit param moves.
+    Targets marked `"held_out": true` are refused; targets with a `condition` are measured in it (see `evaluate`)."""
+    refuse_held_out(targets)
     genome = genome or {}
     fits = collect_fits(project)
     if not fits:
-        loss, metrics = evaluate(project, genome, targets, seeds)
+        loss, metrics = evaluate(project, genome, targets, seeds, conditions)
         return FitResult({}, loss, copy.deepcopy(genome), metrics)
     lo = np.asarray([f[2] for f in fits])
     span = np.maximum(np.asarray([f[3] for f in fits]) - lo, 1e-12)
@@ -367,11 +560,11 @@ def fit(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Seque
         return {f[0]: float(v) for f, v in zip(fits, lo + np.clip(x, 0, 1) * span)}
 
     def loss_of(x):
-        return evaluate(project, with_fit(genome, values_of(x)), targets, seeds)[0]
+        return evaluate(project, with_fit(genome, values_of(x)), targets, seeds, conditions)[0]
 
     J = report = None
     if check_identifiability:
-        J, names = jacobian(project, targets, genome, seeds)
+        J, names = jacobian(project, targets, genome, seeds, conditions=conditions)
         report = identifiability_report(J, names, targets)
         for n in report["unidentifiable"]:
             warnings.warn(f"Fit param {n!r} moves no target metric over +/-5% of its range on seeds {list(seeds)}: it "
@@ -383,5 +576,5 @@ def fit(project: Dict[str, Any], targets: Sequence[Dict[str, Any]], seeds: Seque
                           UserWarning, stacklevel=2)
     x, best, hist = cmaes(loss_of, x0, sigma0=sigma0, iterations=iterations, popsize=popsize, seed=seed, log=log)
     g = with_fit(genome, values_of(x))
-    loss, metrics = evaluate(project, g, targets, seeds)
+    loss, metrics = evaluate(project, g, targets, seeds, conditions)
     return FitResult(values_of(x), loss, g, metrics, hist, J, report)

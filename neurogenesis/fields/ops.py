@@ -1,6 +1,6 @@
 """Field operations (B5), composable in JSON: `Add`, `Subtract`, `Multiply`, `Threshold`, `GaussianSmooth`,
-`DistanceTransform` (exact Euclidean transform; Saito, 1994, Pattern Recognition), `Gradient` and
-`DistanceToBoundary`. Dense pairwise steps are processed in blocks of at most `MAX_PAIRS` pairs.
+`DistanceTransform` (exact Euclidean transform; Saito, 1994, Pattern Recognition), `Gradient`,
+`DistanceToBoundary` and `Transformed` (a field in another coordinate frame). Dense pairwise steps are processed in blocks of at most `MAX_PAIRS` pairs.
 """
 import numpy as np
 from typing import Dict, Any, Type, Union, Optional
@@ -208,6 +208,34 @@ class GaussianSmooth(Field):
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> 'Field':
         return cls(field_from_dict(d['base_field']), d['sigma'])
+
+
+@register_field('Transformed')
+class Transformed(Field):
+    """`field` in another frame: the value at a point p is that of `field` at p @ matrix.T + offset (for example a measured
+    grid sampled at model positions, with the model-to-atlas map)."""
+
+    def __init__(self, field: Field, matrix, offset):
+        self.field = field
+        self.matrix = np.asarray(matrix, dtype=float)
+        self.offset = np.asarray(offset, dtype=float)
+        if self.matrix.shape != (len(self.offset),) * 2:
+            raise ValueError(f"Transformed needs a (d, d) matrix and d offsets, got {self.matrix.shape} and {self.offset.shape}")
+
+    def bind(self, genome: Dict[str, Any]) -> 'Field':
+        base = self.field.bind(genome)
+        return self if base is self.field else Transformed(base, self.matrix, self.offset)
+
+    def values(self, points: np.ndarray) -> np.ndarray:
+        return self.field.values(np.asarray(points, dtype=float) @ self.matrix.T + self.offset)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {'type': 'Transformed', 'field': self.field.to_dict(), 'matrix': self.matrix.tolist(),
+                'offset': self.offset.tolist()}
+
+    @classmethod
+    def from_dict(cls, d: Dict[str, Any]) -> 'Field':
+        return cls(field_from_dict(d['field']), d['matrix'], d['offset'])
 
 
 @register_field('DistanceTransform')

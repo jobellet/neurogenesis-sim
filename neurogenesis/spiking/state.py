@@ -9,7 +9,7 @@ bit (tested for `lif_int`).
 
 `extend_state` gives a state to a network that grew at the end (new cells and synapses appended, old indices kept):
 old cells keep their state, new cells start from the model's rest values. This is the state side of the develop /
-simulate loop planned for adult neurogenesis (roadmap C26).
+simulate loop (`neurogenesis.lifelong`).
 """
 from __future__ import annotations
 
@@ -67,12 +67,13 @@ def extend_state(state: Dict[str, Any], net, model: str = "lif_int", n_old: int 
 
     Per-cell arrays (the axis whose length is the cell count) keep the old values for the first `n_old` cells, and the model's
     rest values for the new ones; extra history words (longer delays) start empty. Scalars (the drivers' random
-    state) are kept. `n_old` defaults to the old cell count, read from the membrane variable.
+    state) are kept. `n_old` defaults to the old cell count, read from the membrane variable. `net` may also be the packed
+    arrays of a network (`jax_backend.pack`), padded or not.
     """
     import jax.numpy as jnp
     from .jax_backend import pack
     from .models import get_model
-    fresh = get_model(model).init_state(pack(net), seed)
+    fresh = get_model(model).init_state(net if isinstance(net, dict) else pack(net), seed)
     v_key = "v" if "v" in state else "vs"
     n_old = int(np.shape(state[v_key])[-1]) if n_old is None else int(n_old)
     n_new = int(np.shape(fresh[v_key])[-1])
@@ -89,6 +90,10 @@ def extend_state(state: Dict[str, Any], net, model: str = "lif_int", n_old: int 
         if old.ndim == 0:
             out[key] = jnp.asarray(old)
             continue
+        if key == "bits" and old.ndim < new.ndim:                 # the spike history grew from one word to several
+            old = old[..., None]
+        elif key == "bits" and old.ndim > new.ndim:               # all long delays are gone: the first word is enough
+            old = old[..., 0]
         if old.ndim != new.ndim:
             raise ValueError(f"extend_state: state array {key!r} changed rank")
         axes = [ax for ax in range(new.ndim) if new.shape[ax] == n_new and old.shape[ax] >= n_old]

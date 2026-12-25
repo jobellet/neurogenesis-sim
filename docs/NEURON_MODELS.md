@@ -4,7 +4,7 @@
 Every grown network runs with any registered model:
 ```python
 from neurogenesis.spiking.batch import simulate_counts
-counts = simulate_counts(nets, currents, ticks=300, model="hh")      # "lif_int" (default), "two_compartment", "hh"
+counts = simulate_counts(nets, currents, ticks=300, model="hh")      # "lif_int" (default), "two_compartment", "active_dendrite", "hh"
 ```
 All models share the same transmission layer: the same synapses, axonal delays (up to 255 ticks of 1 ms) and driver
 neurons. The Poisson drivers and intrinsic bursters fire at exactly the same ticks in every model (tested). Models
@@ -14,6 +14,7 @@ differ in how a neuron integrates its inputs between spikes.
 |---|---|---|---|---|
 | `lif_int` | point neuron, integer | 1 update per tick | everything (leak and synaptic shifts, threshold, refractory period) | identical spikes in Python, JAX and the browser |
 | `two_compartment` | soma + dendrite, intermediate | Euler, 4 substeps per tick | membrane time constant 2^shift_v ms, synaptic time constant 2^shift_s ms, threshold, refractory period | same rheobase as `lif_int`; maximum rate set by the refractory period; dendritic (synaptic) input attenuated relative to somatic input |
+| `active_dendrite` | `two_compartment` with NMDA-like synapses and dendritic plateau potentials | as `two_compartment` | as `two_compartment` | identical spikes to `two_compartment` when both parts are off; coincident inputs add more than linearly; a plateau needs coincident input, lasts about `plateau_ms`, then is refractory |
 | `hh` | Hodgkin–Huxley point neuron (Na, K, leak) | exponential Euler for gates, 40 substeps of 0.025 ms | synaptic time constant; threshold and refractoriness come from the channels | rest near −65 mV; abrupt onset of repetitive firing (type II) near 6.3 µA/cm² from rest, at 50–60 Hz; about 65–70 Hz at 10 µA/cm² |
 | `hh_table` | `hh` with tabulated gates | as `hh`, gate factors read from tables over voltage (0.05 mV, linear interpolation) | as `hh` | f–I curve within 2 Hz of `hh`, same onset |
 
@@ -36,6 +37,29 @@ its equivalent implementations are unchanged.
 
 Not kept: the all-or-none shape of the low-threshold spike and anything that depends on large voltage excursions of a
 linearised gate. With neutral parameters (g = 0; kappa = 0, d = 0) the currents are zero.
+
+## Active dendrites and lasting change (C29)
+The model `active_dendrite` adds two parts to the dendrite of `two_compartment`:
+
+| Part | Model | Main parameters |
+|---|---|---|
+| NMDA-like component of every excitatory synapse | a slow conductance per cell, times the magnesium block B(V) = 1 / (1 + [Mg] / 3.57 mM · exp(−0.062 V)) (Nowak et al. 1984; Jahr & Stevens 1990) | `nmda_ratio` (1.0; 0 = off), `tau_nmda` (100 ms), `mg` (1 mM) |
+| plateau potential made by the cell itself | when the dendrite passes a threshold, a conductance (reversal −20 mV) holds it depolarised, then stays unavailable (Larkum et al. 1999; Takahashi & Magee 2009) | `plateau_threshold` (−35 mV; `None` = off), `plateau_ms` (50), `plateau_refractory` (200), `plateau_gain` (4 × leak) |
+
+The defaults are plausible values, not a fit to a recorded cell. All synapses of a cell share one dendritic
+compartment, so inputs grouped on one branch have no extra effect. Another parameter set is another model:
+`register_model(ActiveDendrite(name="my_cell", nmda_ratio=0.5))`.
+
+**Plasticity from within the network.** `plasticity.run_plastic(net, ext, BTSPRule(...))` runs the network and lets each
+cell's own plateaus drive `BTSPRule`. With `consolidation=ConsolidationRule(...)` the changes are labile and fade,
+unless `capture=CaptureSignal(rate=...)` is present: a slow cell-wide signal (default time constant 10 minutes), made at
+plateaus and gated by a `modulator`, that turns labile changes into lasting ones (Frey & Morris 1997; Redondo & Morris
+2011).
+```python
+from neurogenesis.spiking.plasticity import BTSPRule, CaptureSignal, ConsolidationRule, run_plastic
+r = run_plastic(net, ext, BTSPRule(eta=1e-3), consolidation=ConsolidationRule(tau_fast=1000.0, rate=0.01),
+                capture=CaptureSignal(rate=0.8), modulator=dopamine)      # r["weights"], r["plateaus"], r["spikes"]
+```
 
 **Adding a model:** `neurogenesis.spiking.models.register_model(module)`. The module provides `name`, `description`,
 `substeps`, `state_bytes`, `flops`, `init_state(net, seed)` and `tick(net, state, ext)`, and uses

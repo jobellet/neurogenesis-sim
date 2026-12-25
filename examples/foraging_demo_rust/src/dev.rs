@@ -4,7 +4,7 @@ use crate::genome::{resolve_f64, resolve_genes, Genome};
 use crate::lif::{coactivity, compile_net, new_net_state, run_brain, sim_tissue, spike_counts, BrainRuntime, PlasticityCfg};
 use crate::params::{
 io_position, io_tag, receptor_index, transmitter_index, Params, DT, IN_LABELS, MOTOR_TYPE,
-NIN, NIN_BASE, NOUT, OUT_LABELS, SEE0, TASTE0, RECEPTORS, SENSOR_TYPE, TAG_K,
+NIN, NIN_BASE, BAND0, NOUT, OUT_LABELS, SEE0, TASTE0, RECEPTORS, SENSOR_TYPE, TAG_K,
 };
 use crate::rng::Stream;
 use crate::tissue::{clip01, clip_w, norm3, sigm, to_delay, CellInit, FieldDef, SecretedCue, Tissue};
@@ -50,6 +50,10 @@ t.add_cell(c);
 }
 pub fn develop(g: &Genome, seed: u32, p: &Params) -> Tissue {
 let mut t = Tissue::new();
+t.da_space = g.body.da_space;
+t.da_rec_out = g.body.da_rec_out;
+t.da_rec_hid = g.body.da_rec_hid;
+t.da_cut = g.body.da_cut;
 t.set_k(TAG_K);
 for k in 0..NIN_BASE {
 let q = io_position(1, k);
@@ -122,9 +126,49 @@ cfg: &Params,
 last_raster: &mut Option<crate::lif::SimResult>,
 ) {
 match op {
+"lineage_grn" => {
+// Phase 1 (2026-12-21): bounded recursive Lineage-GRN with maternal pre-pattern, Notch-Delta E/I mosaic,
+// Protocadherin self-avoidant 3D dendrites, and DDC module duplication.
+let max_n = p_usize(pm, "max_neurons", 120).min(cfg.dev_max_cells.saturating_sub(t.n));
+if max_n < 8 { return; }
+let mods: Vec<crate::morpho::MorphoModule> = pm.get("modules")
+    .and_then(|v| serde_json::from_value(v.clone()).ok())
+    .unwrap_or_else(|| vec![crate::morpho::MorphoModule::default_root()]);
+let mt = crate::morpho::develop_lineage_grn(&mods, r.next_u32(), max_n);
+let base = t.n;
+for c in &mt.cells {
+    let mut ci = CellInit::default_cell();
+    ci.x = c.pos[0] as f64;
+    ci.y = c.pos[1] as f64;
+    ci.z = c.pos[2] as f64;
+    ci.region = 20 + (c.module_id as i32 % 10);
+    ci.sign = if c.subtype == crate::morpho::CellSubtype::Pyr { 1 } else { -1 };
+    ci.typ = match c.subtype {
+        crate::morpho::CellSubtype::Pyr => 2,
+        crate::morpho::CellSubtype::Pv => 4,
+        crate::morpho::CellSubtype::Sst => 4,
+        crate::morpho::CellSubtype::Vip => 4,
+    };
+    ci.cyc = 1;
+    t.add_cell(ci);
+}
+for s in &mt.net.syns {
+    let pre = base + s.meta_tag as usize;
+    let post = base + s.post();
+    if pre < t.n && post < t.n && t.syn.pre.len() < cfg.dev_max_syn {
+        let sign = if s.is_inh() { -1.0 } else { 1.0 };
+        let wv = clip_w(sign * (s.weight as f64) * 400.0);
+        t.add_syn(pre, post, wv, s.delay(), 1, -1, -1);
+    }
+}
+}
 "taste_cells" => {
 // sensory cells of the taste inputs (fruit of species k under the mouth); brains without this stage have none
 add_sensor_cells(t, TASTE0..TASTE0 + 3);
+}
+"odour_band_cells" => {
+// batch rq4: sensory cells of the 15 odour-band inputs (receptors tuned to intensity bands)
+add_sensor_cells(t, BAND0..BAND0 + 15);
 }
 "social_cells" => {
 // sensory cells of the social inputs (other foragers seen eating, left / right); brains without this stage have none
@@ -138,8 +182,19 @@ let cell_type = p_i32(pm, "cell_type", 0);
 let region = p_i32(pm, "region", 0);
 let sign: i8 = if p_i32(pm, "sign", 1) >= 0 { 1 } else { -1 };
 let jitter = p_f64(pm, "jitter", 0.0);
-for _ in 0..n {
+// batch rq4 (2026-12-20): "row": cells evenly spaced along x across the seed's x radius (a regular row, as a
+// topographic sheet), y and z at the centre; two rows seeded alike are aligned cell for cell (1:1 partners)
+let row = pm.get("row").and_then(|v| v.as_bool()).unwrap_or(false);
+for q in 0..n {
 if t.n >= cfg.dev_max_cells { break; }
+if row {
+let f = if n > 1 { q as f64 / (n - 1) as f64 * 2.0 - 1.0 } else { 0.0 };
+let mut c = CellInit::default_cell();
+c.x = clip01(center[0] + f * radii[0]); c.y = clip01(center[1]); c.z = clip01(center[2]);
+c.typ = cell_type; c.region = region; c.sign = sign; c.cyc = 1;
+t.add_cell(c);
+continue;
+}
 let (mut x, mut y, mut z);
 loop {
 x = r.uniform(-1.0, 1.0);
@@ -598,11 +653,61 @@ let bd = ro.get("burst_duty").and_then(resolve_f64).map(|v| v.round().max(0.0) a
 let reg = ro.get("region").and_then(resolve_f64).map(|v| v.round() as i32);
 let bw = ro.get("base_weight").and_then(resolve_f64);
 let cyc = ro.get("cycling").and_then(|v| v.as_bool()).map(|b| if b { 1u8 } else { 0u8 });
+// batch rq4 (2026-12-19): threshold gradient over position, thr += gx x + gy y + gz z (one shared gene grades a row of cells)
+// batch rq4 (2026-12-19): short-term depression at the input synapses (Tsodyks-Markram vesicle depletion), release
+// probability U = std_u x exp(g . position): one gene grades U along a row of cells (target-cell-specific release)
+let su: Option<f64> = ro.get("std_u").and_then(resolve_f64);
+// batch rq4: learning compartment and D2 sign for plain-differentiated cells
+let c_tau = ro.get("cmp_tau").and_then(resolve_f64); let c_eta = ro.get("cmp_eta").and_then(resolve_f64);
+let c_gate = ro.get("cmp_gate").and_then(resolve_f64); let c_rel = ro.get("cmp_relax").and_then(resolve_f64);
+let c_d2 = ro.get("d2").and_then(|v| v.as_bool());
+let c_bidir = ro.get("cmp_bidir").and_then(resolve_f64);
+let c_hab = ro.get("cmp_hab").and_then(resolve_f64); let c_nov = ro.get("cmp_nov").and_then(resolve_f64); let c_surp = ro.get("cmp_surp").and_then(resolve_f64);
+let apf = |k: &str| ro.get(k).and_then(resolve_f64);
+let (n_g, n_k, n_v) = (apf("nmda_g"), apf("nmda_k"), apf("nmda_vmg"));
+let c_hebb = apf("cmp_hebb");
+// batch rq5c (2026-12-20): target firing rate (Hz) for intrinsic threshold homeostasis (world homeoRate), so cells
+// under feedback inhibition neither fall silent nor saturate (SORN-style intrinsic plasticity); absent = none
+let c_tgt = apf("target_hz");
+let (a_thr, a_leak, a_cpl, a_win, a_len, a_drv) = (apf("ap_thr"), apf("ap_leak"), apf("ap_cpl"), apf("ap_win"), apf("ap_len"), apf("ap_drive"));
+let sg: [f64; 3] = ro.get("std_u_log_grad").and_then(|v| v.as_array()).map(|a| [0, 1, 2].map(|k| a.get(k).and_then(resolve_f64).unwrap_or(0.0))).unwrap_or([0.0; 3]);
+let tg: Option<[f64; 3]> = ro.get("thr_grad").and_then(|v| v.as_array()).map(|a| [0, 1, 2].map(|k| a.get(k).and_then(resolve_f64).unwrap_or(0.0)));
+// batch rq4 (2026-12-19): spike-frequency adaptation (increment per spike, and its decay shift: tau = 2^shift ticks)
+let adi = ro.get("adapt").and_then(resolve_f64).map(|v| v.round().clamp(0.0, 500.0) as i16);
+let ads = ro.get("adapt_shift").and_then(resolve_f64).map(|v| v.round().clamp(1.0, 12.0) as u8);
 for i in idx {
+if let Some(v) = adi { if t.ad_i.len() > i { t.ad_i[i] = v; } }
+if let Some(v) = ads { if t.ad_s.len() > i { t.ad_s[i] = v; } }
 let fixed = t.role[i] != 0;
 if let Some(v) = type_id { if !fixed { t.typ[i] = v; } }
 if let Some(v) = sign { t.sign[i] = v; }
 if let Some(v) = thr { t.thr[i] = v; }
+if let Some(v) = c_tgt { if t.thr_t.len() > i { t.thr_t[i] = v.clamp(0.0, 300.0); } }
+if t.cmp_tau.len() > i {
+if let Some(v) = c_tau { t.cmp_tau[i] = v.max(0.0) as f32; }
+if let Some(v) = c_eta { t.cmp_eta[i] = v.max(0.0) as f32; }
+if let Some(v) = c_gate { t.cmp_gate[i] = v.round().clamp(0.0, 2.0) as u8; }
+if let Some(v) = c_rel { t.cmp_relax[i] = v.max(0.0) as f32; }
+if let Some(v) = c_hab { if t.cmp_hab.len() > i { t.cmp_hab[i] = v.max(0.0) as f32; } }
+if t.ap_thr.len() > i {
+if let Some(v) = a_thr { t.ap_thr[i] = v.round().clamp(0.0, 30000.0) as i32; }
+if let Some(v) = a_leak { t.ap_leak[i] = v.round().clamp(1.0, 12.0) as u8; }
+if let Some(v) = a_cpl { t.ap_cpl[i] = v.round().clamp(0.0, 15.0) as u8; }
+if let Some(v) = a_win { t.ap_win[i] = v.round().clamp(0.0, 60.0) as u8; }
+if let Some(v) = a_len { t.ap_len[i] = v.round().clamp(0.0, 60.0) as u8; }
+if let Some(v) = a_drv { t.ap_drive[i] = v.round().clamp(0.0, 4000.0) as i32; }
+if let Some(v) = c_hebb { if t.cmp_hebb.len() > i { t.cmp_hebb[i] = if v > 0.5 { 1 } else { 0 }; } }
+if let Some(v) = n_g { t.nmda_g[i] = v.round().clamp(0.0, 2000.0) as i32; }
+if let Some(v) = n_k { t.nmda_k[i] = v.round().clamp(1.0, 12.0) as u8; }
+if let Some(v) = n_v { t.nmda_vmg[i] = v.round().clamp(-2048.0, 2048.0) as i32; }
+}
+if let Some(v) = c_surp { if t.cmp_surp.len() > i { t.cmp_surp[i] = if v > 0.5 { 1 } else { 0 }; } }
+if let Some(v) = c_nov { if t.cmp_nov.len() > i { t.cmp_nov[i] = if v > 0.5 { 1 } else { 0 }; } }
+if let Some(v) = c_bidir { if t.cmp_bidir.len() > i { t.cmp_bidir[i] = if v > 0.5 { 1 } else { 0 }; } }
+}
+if let Some(b) = c_d2 { if t.dsg.len() > i { t.dsg[i] = if b { -1 } else { 1 }; } }
+if let Some(u) = su { if t.stdu.len() > i { t.stdu[i] = (u * (sg[0] * t.x[i] + sg[1] * t.y[i] + sg[2] * t.z[i]).exp()).clamp(0.0, 1.0) as f32; } }
+if let Some(g) = tg { t.thr[i] = (t.thr[i] as f64 + g[0] * t.x[i] + g[1] * t.y[i] + g[2] * t.z[i]).round().clamp(1.0, 2047.0) as i16; }
 if let Some(v) = sv { t.sv[i] = v; }
 if let Some(v) = ss { t.ss[i] = v; }
 if let Some(v) = refr { t.refr[i] = v; }
@@ -618,10 +723,29 @@ if let Some(v) = cyc { t.cyc[i] = v; }
 }
 }
 }
+"label_cells" => {
+// batch rq4 (2026-12-19): fixed label vectors (expression) for selected cells, e.g. the body's sensors and muscles and
+// the reflex-core cells, so that label-affinity wiring (wire_by_affinity) can find them. {"rules": [{"cells": SEL,
+// "expr": [K values]}]}; the label count is the tissue's (set by express) or the longest vector given
+if let Some(rules) = pm.get("rules").and_then(|v| v.as_array()) {
+for rv in rules {
+let Some(ro) = rv.as_object() else { continue; };
+let ev: Vec<f64> = ro.get("expr").and_then(|v| v.as_array()).map(|a| a.iter().map(|x| resolve_f64(x).unwrap_or(0.0)).collect()).unwrap_or_default();
+if ev.len() > t.k_expr { t.set_k(ev.len()); }
+let k = t.k_expr;
+for i in t.select(p_str(ro, "cells", "")) {
+let mut e = ev.clone(); e.resize(k, 0.0);
+t.expr[i] = e;
+}
+}
+}
+}
 "differentiate_by_expression" => {
 let inh_ch = p_usize(pm, "inh_channel", 6);
 let da_ch = p_usize(pm, "da_channel", 7);
 let nm_ch = p_usize(pm, "nm_channel", 8);
+// batch rq4: cells whose label d2_channel is above level learn with the reward signal's sign reversed (D2-like)
+let d2_ch: Option<usize> = pm.get("d2_channel").and_then(|v| v.as_u64()).map(|x| x as usize);
 let level = p_f64(pm, "level", 0.5);
 let read_vec = |k: &str, def: f64| -> Vec<f64> {
 match pm.get(k) {
@@ -656,6 +780,7 @@ t.ib[i] = lin(&v_ib, e).round().clamp(-200.0, 400.0) as i16;
 t.thr_t[i] = lin(&v_tgt, e).clamp(0.0, 300.0);
 t.ad_i[i] = lin(&v_ad, e).round().clamp(0.0, 500.0) as i16;
 t.sv[i] = lin(&v_sv, e).round().clamp(1.0, 10.0) as u8;
+if let Some(dc) = d2_ch { if t.dsg.len() > i { t.dsg[i] = if e.get(dc).copied().unwrap_or(0.0) > level { -1 } else { 1 }; } }
 }
 }
 "grow_axons" => {
@@ -672,6 +797,8 @@ let dst = t.select(p_str(pr, "dst", ""));
 if src.is_empty() || dst.is_empty() { continue; }
 let w = p_f64(pr, "w", 100.0);
 let plastic = if pr.get("plastic").and_then(|v| v.as_bool()) == Some(false) { 0u8 } else { 1u8 };
+// batch rq4: the projection targets the apical (tuft) compartment (a gene: > 0.5)
+let apical = pr.get("apical").and_then(resolve_f64).map(|v| v > 0.5).unwrap_or(false);
 let lamina = pr.get("lamina").and_then(resolve_f64);
 let (sig_a, sig_s) = match pr.get("sigma") {
 Some(Value::Array(a)) if a.len() >= 3 => (
@@ -709,6 +836,19 @@ if q[k] > hi[k] { hi[k] = q[k]; }
 }
 (lo, [(hi[0] - lo[0]).max(1e-3), (hi[1] - lo[1]).max(1e-3), (hi[2] - lo[2]).max(1e-3)])
 };
+// batch rq5c (2026-12-20): one-to-one ("detonator", like hippocampal mossy-fibre) projection: the k-th source cell
+// drives only the k-th target cell (with probability p0), so the targets copy the sources' tuning; absent = as before
+if pr.get("one_to_one").and_then(|v| v.as_bool()) == Some(true) {
+for (&i, &j) in src.iter().zip(dst.iter()) {
+if r.random() >= p0 { continue; }
+if t.syn.pre.len() >= cfg.dev_max_syn { return; }
+let wv = clip_w((t.sign[i] as f64) * t.bw[i] * w.abs());
+let del = to_delay(t.dist3(i, j), vel, max_d);
+t.add_syn(i, j, wv, del, plastic, -1, -1);
+if apical { if let Some(x) = t.syn.ap.last_mut() { *x = 1; } }
+}
+continue;
+}
 let (sl, ss) = bbox(&src);
 let (dl, ds) = bbox(&dst);
 for &i in &src {
@@ -746,6 +886,7 @@ if t.syn.pre.len() >= cfg.dev_max_syn { return; }
 let wv = clip_w((t.sign[i] as f64) * t.bw[i] * w.abs() * r.uniform(0.9, 1.1));
 let del = to_delay(t.dist3(i, j), vel, max_d);
 t.add_syn(i, j, wv, del, plastic, -1, -1);
+if apical { if let Some(x) = t.syn.ap.last_mut() { *x = 1; } }
 }
 }
 }
@@ -1002,6 +1143,7 @@ o
 };
 let pa: Vec<Vec<f64>> = (0..t.n).map(|i| proj(&a_mat, &t.expr[i])).collect();
 let pb: Vec<Vec<f64>> = (0..t.n).map(|i| proj(&b_mat, &t.expr[i])).collect();
+let ap_rule = pm.get("apical").and_then(resolve_f64).map(|v| v > 0.5).unwrap_or(false);
 let cr: Vec<f64> = pm.get("cross").and_then(|v| v.as_array())
 .map(|a| a.iter().map(|x| resolve_f64(x).unwrap_or(0.0)).collect())
 .unwrap_or_default();
@@ -1026,6 +1168,7 @@ if t.syn.pre.len() >= cfg.dev_max_syn { return; }
 let wv = clip_w((t.sign[i] as f64) * t.bw[i] * w);
 let dl = to_delay(t.dist3(i, j), vel, 31);
 t.add_syn(i, j, wv, dl, plastic, -1, -1);
+if ap_rule { if let Some(x) = t.syn.ap.last_mut() { *x = 1; } }
 }
 }
 }

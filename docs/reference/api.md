@@ -14,6 +14,15 @@ Generated from the docstrings of the installed package.
    :members: compile_plan_to_schedule, compile_plan_to_project
 ```
 
+## Fitting and studies
+```{eval-rst}
+.. automodule:: neurogenesis.fitting
+   :members: fit, evaluate, jacobian, identifiability_report, in_condition, register_metric, FitResult, HeldOutError
+
+.. automodule:: neurogenesis.study
+   :members: Study, StudyError, format_test
+```
+
 ## Projects, Params and stages
 ```{eval-rst}
 .. automodule:: neurogenesis.project.io
@@ -30,6 +39,12 @@ Generated from the docstrings of the installed package.
 
 .. automodule:: neurogenesis.tissue
    :members: Tissue, SparseConnectivity
+```
+
+## Networks that go on growing
+```{eval-rst}
+.. automodule:: neurogenesis.lifelong
+   :members: LivingNetwork, live
 ```
 
 ## Geometry and fields
@@ -119,6 +134,9 @@ Measurements on grown networks and their activity (layout and rules for new meas
 .. automodule:: neurogenesis.analysis.morphology
    :members:
 
+.. automodule:: neurogenesis.analysis.receptive_fields
+   :members:
+
 .. automodule:: neurogenesis.analysis.extracellular
    :members:
 ```
@@ -126,13 +144,40 @@ Measurements on grown networks and their activity (layout and rules for new meas
 ## Interoperability
 ```{eval-rst}
 .. automodule:: neurogenesis.interop.core
-   :members: export_network, import_network, formats, register_format, ExportReport
+   :members: export_network, import_network, formats, register_format, ExportReport, require_simple, NotSimpleError
 
 .. automodule:: neurogenesis.interop.dynamics
    :members: tau_ms, shift_from_tau, delay_ms, delay_ticks, lif_params, LIFParams
 
 .. automodule:: neurogenesis.interop.sonata
    :members: export_sonata, import_sonata
+
+.. automodule:: neurogenesis.interop.pynn
+   :members: export_pynn
+
+.. automodule:: neurogenesis.interop.neuroml
+   :members: export_neuroml
+
+.. automodule:: neurogenesis.interop.flat
+   :members: FlatNetwork, flatten, burst_times
+
+.. automodule:: neurogenesis.interop.compare
+   :members: raster, spike_statistics, compare
+```
+
+## Data as fields, arbors and targets
+```{eval-rst}
+.. automodule:: neurogenesis.data.expression
+   :members: read_expression_grid, expression_field, structure_centres, box_transform, fit_transform
+
+.. automodule:: neurogenesis.data.morphologies
+   :members: read_morphologies, from_neurom, from_navis, to_navis
+
+.. automodule:: neurogenesis.data.recordings
+   :members: Recording, read_nwb, from_neo, recording_targets, psth_target
+
+.. automodule:: neurogenesis.analysis.spikes
+   :members: raster, spike_statistics, psth
 ```
 
 ## Bridge

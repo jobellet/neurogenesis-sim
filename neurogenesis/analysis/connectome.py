@@ -1,5 +1,5 @@
 """Statistical connectome measures (J10): degrees, reciprocity, distance- and common-neighbour-dependent connection
-probability, directed simplices (NumPy).
+probability, weight distributions, 3-cell motifs, directed simplices (NumPy).
 
 The same functions run on grown networks and on imported connectomes. Connectivity is given as arrays of presynaptic
 and postsynaptic cell indices (`Tissue.connectivity.pre / post`, `SNNNetwork.synapse_arrays`) and the number of cells
@@ -8,11 +8,12 @@ measure is on the binary directed graph A (A_ij = 1 if i connects to j). Vocabul
 Song et al. 2005, PLoS Biol (reciprocity, motifs); Perin et al. 2011, PNAS (common neighbours); Reimann et al. 2017,
 Front Comput Neurosci and 2019, Nat Commun (directed simplices); Connectome-Manipulator, Pokorny et al. 2025.
 
-Costs: O(N + E) for degrees and reciprocity; O(pairs within d_max) for distance bins (cell list); O(sum_k deg_k^2) for
-common neighbours; directed simplices grow with the number of simplices found (bounded by `max_simplices`).
+Costs: O(N + E) for degrees and reciprocity; O(E log E) for weights; O(pairs within d_max) for distance bins (cell list);
+O(sum_k deg_k^2) for common neighbours and the triad census; directed simplices grow with the number of simplices found (bounded by `max_simplices`).
 """
 from __future__ import annotations
 
+import itertools
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
@@ -206,9 +207,140 @@ def directed_simplices(pre, post, n: Optional[int] = None, max_dim: int = 7,
     return counts
 
 
-def summary(pre, post, n: Optional[int] = None, positions=None, bins=None, max_dim: int = 4) -> Dict[str, object]:
+def weight_distribution(pre, post, weight, n: Optional[int] = None, sign: int = 1) -> Dict[str, float]:
+    """Distribution of connection strengths `|w|` (toolbox units) of the excitatory (`sign` 1) or inhibitory (-1)
+    connections. The strength of a connection is the summed weight of all synapses from i to j; self-connections and sums
+    of the other sign or zero are left out. Strengths of cortical connections are close to log-normal, with a few strong ones
+    that carry much of the total (Song et al. 2005, PLoS Biol).
+
+    Returns `connections`, `mean`, `sd`, `cv`, `skew`, `log_mean` and `log_sd` (natural log: the two parameters of a
+    log-normal), `gini` (0 = all equal) and `top_share`, the share of the summed strength in the strongest 10 % of the
+    connections (0.1 = all equal). nan without connections."""
+    pre, post = np.asarray(pre, np.int64).ravel(), np.asarray(post, np.int64).ravel()
+    w = np.asarray(weight, np.float64).ravel()
+    if not len(pre) == len(post) == len(w):
+        raise ValueError("pre, post and weight must have the same length")
+    if sign not in (1, -1):
+        raise ValueError("sign must be 1 (excitatory) or -1 (inhibitory)")
+    keep = pre != post
+    if n is None:
+        n = int(max(pre.max(initial=-1), post.max(initial=-1)) + 1)
+    _, where = np.unique(pre[keep] * n + post[keep], return_inverse=True)
+    x = np.bincount(where, weights=w[keep]) * sign if keep.any() else np.zeros(0)
+    x = np.sort(x[x > 0])
+    if len(x) == 0:
+        return dict(connections=0, **{k: float("nan") for k in
+                                      ("mean", "sd", "cv", "skew", "log_mean", "log_sd", "gini", "top_share")})
+    m, total, lx = len(x), float(x.sum()), np.log(x)
+    top = m / 10.0                                                       # the last connection may count in part
+    k = int(np.floor(top))
+    share = (x[m - k:].sum() + (top - k) * (x[m - k - 1] if k < m else 0.0)) / total
+    return dict(connections=m, mean=float(x.mean()), sd=float(x.std()), cv=float(x.std() / x.mean()), skew=_skewness(x),
+                log_mean=float(lx.mean()), log_sd=float(lx.std()),
+                gini=float(2.0 * np.sum(np.arange(1, m + 1) * x) / (m * total) - (m + 1) / m), top_share=float(share))
+
+
+# The 16 classes of directed 3-cell graphs in the M-A-N notation (mutual, asymmetric and null pairs; Holland & Leinhardt
+# 1970), each with one example. D: down (diverging), U: up (converging), C: cyclic or chain, T: transitive.
+_TRIADS = {
+    "003": (), "012": ("ab",), "102": ("ab", "ba"), "021D": ("ba", "bc"), "021U": ("ab", "cb"), "021C": ("ab", "bc"),
+    "111D": ("ab", "ba", "cb"), "111U": ("ab", "ba", "bc"), "030T": ("ab", "bc", "ac"), "030C": ("ab", "bc", "ca"),
+    "201": ("ab", "ba", "bc", "cb"), "120D": ("ba", "bc", "ac", "ca"), "120U": ("ab", "cb", "ac", "ca"),
+    "120C": ("ab", "bc", "ac", "ca"), "210": ("ab", "bc", "cb", "ac", "ca"),
+    "300": ("ab", "ba", "bc", "cb", "ac", "ca")}
+TRIADS = tuple(_TRIADS)
+MOTIFS = TRIADS[3:]                                                      # the 13 connected ones
+
+
+def _triad_codes() -> np.ndarray:
+    """Class index of each of the 64 graphs on (k, i, j); bits: k->i, i->k, k->j, j->k, i->j, j->i."""
+    bits = {"ki": 1, "ik": 2, "kj": 4, "jk": 8, "ij": 16, "ji": 32}
+    table = np.zeros(64, np.int64)
+    for t, arcs in enumerate(_TRIADS.values()):
+        for perm in itertools.permutations("kij"):
+            name = dict(zip("abc", perm))
+            table[sum(bits[name[a] + name[b]] for a, b in arcs)] = t
+    return table
+
+
+_TRIAD_OF_CODE = _triad_codes()
+
+
+def triad_census(pre, post, n: Optional[int] = None, max_pairs: int = 50_000_000) -> Dict[str, int]:
+    """Number of 3-cell subgraphs of each of the 16 directed classes, over all n (n - 1) (n - 2) / 6 triples (triad
+    census, Holland & Leinhardt 1970; the 13 connected classes are the 3-cell motifs of Milo et al. 2002, Science, and Song
+    et al. 2005, PLoS Biol). Names: see `TRIADS`; "030T" is the feed-forward triangle, "030C" the cycle. Exact. Lists the
+    pairs of neighbours of every cell: O(sum_k deg_k^2); raises above `max_pairs`."""
+    a, b, n = edges(pre, post, n)
+    key = a * n + b
+    ptr, nb = _neighbour_lists(a, b, n)
+    deg = np.diff(ptr)
+    n_paths = int(np.sum(deg.astype(np.int64) * (deg - 1) // 2))
+    if n_paths > max_pairs:
+        raise ValueError(f"triad_census: {n_paths} pairs of neighbours exceed max_pairs={max_pairs}")
+
+    def has(i, j):
+        q = i * n + j
+        p = np.minimum(np.searchsorted(key, q), max(len(key) - 1, 0))
+        return (key[p] == q).astype(np.int64) if len(key) else np.zeros(len(q), np.int64)
+
+    third = np.zeros(16, np.int64)                                       # triangles are met 3 times, open triples once
+    mid = np.repeat(np.arange(n), deg)
+    rank = np.arange(len(nb)) - ptr[mid]
+    later = deg[mid] - rank - 1                                          # neighbours of k after i in its sorted list
+    ends = np.cumsum(later)
+    start = 0
+    while start < len(nb):                                               # blocks of about 4 million triples
+        stop = int(np.searchsorted(ends, (ends[start - 1] if start else 0) + 4_000_000, side="right"))
+        stop = max(start + 1, stop)
+        sel = np.arange(start, stop)
+        k, i = np.repeat(mid[sel], later[sel]), np.repeat(nb[sel], later[sel])
+        j = nb[_concat_ranges(sel + 1, later[sel])] if later[sel].sum() else np.zeros(0, np.int64)
+        ij, ji = has(i, j), has(j, i)
+        code = has(k, i) + 2 * has(i, k) + 4 * has(k, j) + 8 * has(j, k) + 16 * ij + 32 * ji
+        closed = (ij + ji) > 0
+        third += np.bincount(_TRIAD_OF_CODE[code[closed]], minlength=16)
+        third += 3 * np.bincount(_TRIAD_OF_CODE[code[~closed]], minlength=16)
+        start = stop
+    counts = third // 3
+    mutual = np.array([int(t[0]) for t in TRIADS])
+    asymmetric = np.array([int(t[1]) for t in TRIADS])
+    pairs = np.unique(np.minimum(a, b) * n + np.maximum(a, b))
+    M = len(a) - len(pairs)
+    A = len(pairs) - M
+    counts[2] = M * max(n - 2, 0) - int(np.sum(counts * mutual))         # triples with one connected pair only
+    counts[1] = A * max(n - 2, 0) - int(np.sum(counts * asymmetric))
+    counts[0] = n * (n - 1) * (n - 2) // 6 - int(counts[1:].sum())
+    return {t: int(c) for t, c in zip(TRIADS, counts)}
+
+
+def motif_ratios(pre, post, n: Optional[int] = None, max_pairs: int = 50_000_000) -> Dict[str, float]:
+    """Count of each connected 3-cell motif divided by the count expected if pairs of cells were independent, with the
+    same numbers of one-way and two-way connected pairs as in the network (the comparison of Song et al. 2005): a ratio
+    above 1 is an excess that connection density and reciprocity do not explain. nan where nothing is expected."""
+    a, b, n = edges(pre, post, n)
+    census = triad_census(a, b, n, max_pairs)
+    pairs = n * (n - 1) / 2
+    if pairs == 0:
+        return {t: float("nan") for t in MOTIFS}
+    connected = len(np.unique(np.minimum(a, b) * n + np.maximum(a, b)))
+    p2 = (len(a) - connected) / pairs                                    # two-way pairs
+    p1 = (connected - (len(a) - connected)) / pairs                      # one-way pairs
+    dyad = {0: 1.0 - p1 - p2, 1: p1 / 2.0, 2: p1 / 2.0, 3: p2}           # probability of each state of one pair
+    codes = np.arange(64)
+    prob = np.array([dyad[c & 3] * dyad[(c >> 2) & 3] * dyad[(c >> 4) & 3] for c in codes])
+    expected = np.bincount(_TRIAD_OF_CODE, weights=prob, minlength=16) * n * (n - 1) * (n - 2) / 6
+    return {t: float(census[t] / e) if e > 0 else float("nan") for t, e in zip(MOTIFS, expected[3:])}
+
+
+def summary(pre, post, n: Optional[int] = None, positions=None, bins=None, max_dim: int = 4, weight=None) -> Dict[str, object]:
     """Degree statistics, reciprocity, directed simplex counts up to `max_dim` and, with `positions` and `bins`, the
-    distance-dependent connection probability, in one dict."""
+    distance-dependent connection probability, in one dict. With `weight`, also `weights` (`weight_distribution` of the
+    excitatory and of the inhibitory connections) and `motifs` (`triad_census`)."""
+    if weight is not None:
+        extra = dict(weights=dict(excitatory=weight_distribution(pre, post, weight, n, 1),
+                                  inhibitory=weight_distribution(pre, post, weight, n, -1)),
+                     motifs=triad_census(pre, post, n))
     a, b, n = edges(pre, post, n)
     out: Dict[str, object] = dict(n=n, connections=len(a))
     out.update(degree_stats(a, b, n))
@@ -216,4 +348,6 @@ def summary(pre, post, n: Optional[int] = None, positions=None, bins=None, max_d
     out["simplices"] = directed_simplices(a, b, n, max_dim)
     if positions is not None and bins is not None:
         out["distance"] = distance_dependent_probability(positions, a, b, bins)
+    if weight is not None:
+        out.update(extra)
     return out

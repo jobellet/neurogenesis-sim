@@ -12,7 +12,7 @@ import numpy as np
 
 from neurogenesis.tissue import Tissue
 from neurogenesis.stages.base import register_stage
-from neurogenesis.params import resolve, param_from_dict, Const, Gene, Fit, worst_case
+from neurogenesis.params import resolve, resolve_nested, param_from_dict, Const, Gene, Fit, worst_case
 
 
 # Largest (ticks x synapses) block evaluated at once by `coactivity`.
@@ -20,14 +20,21 @@ _COACT_CHUNK = 1 << 22
 
 
 def simulate_tissue(tissue: Tissue, ticks: int, seed: int, ext_current: Optional[np.ndarray] = None) -> np.ndarray:
-    """(ticks, N) uint8 spike raster of a compacted tissue run with the JAX `lif_int` kernel; ext_current (N,) int32 is
-    added every tick. The kernel seed is mapped to [1, 2^32 - 1] (xorshift32 never leaves the state 0)."""
+    """(ticks, N) uint8 spike raster of a compacted tissue run with the JAX `lif_int` kernel; ext_current, (N,) or
+    (ticks, N) int32, is added every tick. The kernel seed is mapped to [1, 2^32 - 1] (xorshift32 never leaves the state 0)."""
     seed = int(seed) % 0xFFFFFFFF + 1
     from neurogenesis.spiking.jax_backend import tick, init_state, pack
     import jax
     import jax.numpy as jnp
     packed = pack(tissue.to_network())
     ext = None if ext_current is None else jnp.asarray(ext_current, dtype=jnp.int32)
+
+    if ext is not None and ext.ndim == 2:
+        def g(s, e):
+            s, spk, _ = tick(packed, s, ext_current=e)
+            return s, spk
+        _, spikes = jax.lax.scan(g, init_state(packed, seed=seed), ext[:int(ticks)], length=int(ticks))
+        return np.asarray(spikes)[:, :len(tissue.alive)]
 
     def f(s, _):
         s, spk, _ = tick(packed, s, ext_current=ext)
@@ -226,6 +233,13 @@ class RefineByActivityStage:
         ticks = int(ticks)
         bytes_cost = E * 8 + N * 40
         ops_cost = E * ticks * 20
+        model = worst_case(params.get("model"), "lif_int")
+        if model != "lif_int":                       # float models: substeps and gating per cell
+            from neurogenesis.spiking.models import get_model
+            m = get_model(model)
+            ops_cost += int(m.substeps * m.flops) * N * ticks
+        if params.get("prune") is not None:
+            bytes_cost, ops_cost = bytes_cost + ticks * N, ops_cost + ticks * E * 20
         return bytes_cost, ops_cost
 
     def run(self, tissue: Tissue, params: Dict[str, Any], genome: Dict[str, Any], fields: Dict[str, Any], rng: np.random.Generator) -> Tissue:
@@ -381,13 +395,23 @@ class RefineByActivityStage:
         net = tissue.to_network()
         # We need N, E pad just like pack does
         packed = pack(net)
-        
+        model = str(resolve(params.get("model", "lif_int"), genome, fields))
+        run_tick, start = tick, init_state
+        if model != "lif_int":                       # any registered neuron model: same interface, input always given
+            from neurogenesis.spiking.models import get_model
+            mdl, no_input = get_model(model), jnp.zeros(packed["mode"].shape[0], jnp.int32)
+            start = mdl.init_state
+
+            def run_tick(p, s, ext_current=None):
+                s, spk, arr = mdl.tick(p, s, no_input if ext_current is None else ext_current)
+                return s, spk.astype(jnp.uint8), arr
+
         injected_spikes = resolve(params.get("spikes", None), genome, fields)
         if injected_spikes is not None:
             spikes_out = jnp.asarray(injected_spikes, dtype=jnp.uint8)
         else:
             # Run simulation to get spikes
-            state = init_state(packed, seed=int(rng.integers(0, 1000000)))
+            state = start(packed, seed=int(rng.integers(0, 1000000)))
             
             ext_current = resolve(params.get("ext_current", None), genome, fields)
             base_ext = None
@@ -432,7 +456,7 @@ class RefineByActivityStage:
                     # sensory neurons receive input from buf[0]
                     curr = jnp.where(sensory_mask_jnp, curr + buf[0], curr)
                     
-                    s, spikes, arr = tick(packed, s, ext_current=curr)
+                    s, spikes, arr = run_tick(packed, s, ext_current=curr)
                     
                     # check if any motor neuron fired
                     motor_fired = jnp.any(spikes & motor_mask_jnp)
@@ -450,22 +474,22 @@ class RefineByActivityStage:
                 if base_ext is not None:
                     base_jnp = jnp.asarray(base_ext)
                     def scan_tick_wave(s, t):
-                        s, spikes, arr = tick(packed, s, ext_current=wave_jnp[t] + base_jnp)
+                        s, spikes, arr = run_tick(packed, s, ext_current=wave_jnp[t] + base_jnp)
                         return s, (spikes, arr)
                 else:
                     def scan_tick_wave(s, t):
-                        s, spikes, arr = tick(packed, s, ext_current=wave_jnp[t])
+                        s, spikes, arr = run_tick(packed, s, ext_current=wave_jnp[t])
                         return s, (spikes, arr)
                 final_state, (spikes_out, arrivals) = jax.lax.scan(scan_tick_wave, state, jnp.arange(ticks))
             elif base_ext is not None:
                 ext_current_jnp = jnp.asarray(base_ext, dtype=jnp.int32)
                 def scan_tick(s, _):
-                    s, spikes, arr = tick(packed, s, ext_current=ext_current_jnp)
+                    s, spikes, arr = run_tick(packed, s, ext_current=ext_current_jnp)
                     return s, (spikes, arr)
                 final_state, (spikes_out, arrivals) = jax.lax.scan(scan_tick, state, None, length=ticks)
             else:
                 def scan_tick(s, _):
-                    s, spikes, arr = tick(packed, s)
+                    s, spikes, arr = run_tick(packed, s)
                     return s, (spikes, arr)
                 final_state, (spikes_out, arrivals) = jax.lax.scan(scan_tick, state, None, length=ticks)
         
@@ -532,6 +556,11 @@ class RefineByActivityStage:
         if tissue.connectivity.plastic is not None:
             new_w = np.where(tissue.connectivity.plastic, new_w, tissue.connectivity.weight).astype(np.int32)  # K6
         tissue.connectivity.weight = new_w
+
+        cut = resolve_nested(params["prune"], genome, fields) if params.get("prune") is not None else None
+        if cut:                                      # prune on the new weights and on the activity just simulated
+            spec = dict(cut, spikes=np.asarray(spikes_out, dtype=np.uint8)[:, :len(tissue.alive)])
+            tissue = PruneStage().run(tissue, spec, genome, fields, rng)
 
         if saved_modes is not None:
             tissue.mode, tissue.poisson_hz = saved_modes

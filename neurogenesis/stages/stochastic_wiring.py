@@ -14,7 +14,10 @@ with n_ij the number of synapse units from i to j, E_chem(i, j) = sum_p alpha_p 
 source label times a target label; a positive alpha repels, a negative one attracts), C(i, k) = exp(-|x_i - x_k| / b)
 the correlation of source activity (e.g. the measured correlation length of retinal waves) and U(j, l) =
 exp(-|y_j - y_l|^2 / (2 a^2)) for target cells within 4a (U = 1 for j = l), the neighbour term scaled by `scaling`
-(default 1e4 / N_dst); with activity, C is a dense table, so N_src <= 4096. Positions are local coordinates of each region's box (`bounds_min` / `bounds_size`, else the
+(default 1e4 / N_dst); with activity, C is a dense table, so N_src <= 4096. With `jump_radius` > 0 an axon grows
+locally: a source that already has units may add one only on a target within that distance of a target it innervates
+(a source without units may start anywhere). With `label_noise` > 0 every cell reads and carries its labels with a
+relative Gaussian error. Positions are local coordinates of each region's box (`bounds_min` / `bounds_size`, else the
 cells' bounding box). The chain draws all its random numbers from the stage's stream in NumPy, so its result does not
 depend on whether Numba (optional extra `fast`) compiles the kernel; without Numba it runs in pure Python (only for
 small tissues).
@@ -32,12 +35,14 @@ _BLOCK = 1 << 18                      # steps per block of random numbers (5 flo
 _DENSE_MAX_SRC = 4096                 # activity: dense (Ns, Ns) correlation table up to this many source cells (128 MB)
 
 
-def _chain(n_steps, u, S, Dm, Cm, gamma, scaling, comp, nb_ptr, nb_idx, nb_u,
+def _chain(n_steps, u, S, Dm, Cm, gamma, scaling, comp, nb_ptr, nb_idx, nb_u, jump_ptr, jump_idx,
            pre, w, n_con, tot_src, tot_dst, fen, total):
     """Runs `n_steps` add/remove proposal pairs with the uniforms u (n_steps, 5); updates the state arrays in place
     and returns the new total number of units. Cm: (Ns, Ns) source correlations (unused without activity); pre / w:
     (Nd, maxc) source indices and unit counts per target; fen: a Fenwick tree over tot_dst for sampling a unit
-    uniformly."""
+    uniformly; jump_ptr / jump_idx: targets within the jump radius of each target, itself included (CSR; jump_ptr of
+    length 1 = no restriction)."""
+    local = jump_ptr.shape[0] > 1
     Ns = S.shape[0]
     Nd = Dm.shape[0]
     maxc = pre.shape[1]
@@ -49,6 +54,18 @@ def _chain(n_steps, u, S, Dm, Cm, gamma, scaling, comp, nb_ptr, nb_idx, nb_u,
                 i = min(int(u[s, 1] * Ns), Ns - 1)
                 acc = u[s, 2]
                 sign = 1.0
+                if local and tot_src[i] > 0:                           # is there a unit of i within the jump radius?
+                    near = False
+                    for q in range(jump_ptr[j], jump_ptr[j + 1]):
+                        l = jump_idx[q]
+                        for m2 in range(n_con[l]):
+                            if pre[l, m2] == i:
+                                near = True
+                                break
+                        if near:
+                            break
+                    if not near:
+                        continue
             else:                                                      # propose removing a random existing unit
                 if total <= 0:
                     break
@@ -170,6 +187,20 @@ def _labels(tissue, idx, genes, what):
     return tissue.expression[idx][:, cols].sum(1).astype(np.float64)
 
 
+def _neighbours(xy, radius, with_self):
+    """Targets within `radius` of each target as (ptr, idx), sorted, and the squared distances."""
+    from neurogenesis.spatial import CellList
+    qi, qj = CellList(xy, radius).query_radius(xy, radius)
+    keep = qi != qj
+    qi, qj = qi[keep], qj[keep]
+    if with_self:
+        qi, qj = np.r_[qi, np.arange(len(xy))], np.r_[qj, np.arange(len(xy))]
+    order = np.lexsort((qj, qi))
+    qi, qj = qi[order], qj[order]
+    ptr = np.r_[0, np.cumsum(np.bincount(qi, minlength=len(xy)))].astype(np.int64)
+    return ptr, qj.astype(np.int64), ((xy[qi] - xy[qj]) ** 2).sum(1)
+
+
 @register_stage("stochastic_wiring")
 class StochasticWiring:
     """Remodels the src -> dst synapses by a Markov chain over synapse units (module docstring). Neutral default
@@ -181,7 +212,9 @@ class StochasticWiring:
     "b" (source correlation length), "a" (target kernel width), "scaling" (default 1e4 / N_dst)}; `steps_per_target`
     (proposal pairs = steps_per_target * N_dst); `max_connections` (100) distinct sources per target; `weight_unit`
     (100) weight per synapse unit, `w_clip` (2047); `conduction_velocity` (1), `max_delay` (255); `bounds_min` /
-    `bounds_size` per region name. Existing src -> dst synapses are the initial state (one unit each) and are replaced;
+    `bounds_size` per region name; `jump_radius` (0 = unrestricted; in local coordinates of the target region) and
+    `label_noise` (0; SD of the error relative to each label, drawn once per cell and label from the stage's stream,
+    labels never below 0). Existing src -> dst synapses are the initial state (one unit each) and are replaced;
     other synapses are kept. Memory O(N_dst * max_connections + neighbour pairs); time O(steps * K_nb * max_connections)
     with activity (K_nb target neighbours within 4a), O(steps) without.
     """
@@ -194,7 +227,11 @@ class StochasticWiring:
         k_nb = 50 if float(act.get("gamma", 0) or 0) > 0 else 0
         steps = spt * N
         dense = min(N, _DENSE_MAX_SRC) ** 2 * 8 if k_nb else 0
-        return N * maxc * 12 + N * (k_nb + 8) * 16 + _BLOCK * 40 + dense, int(steps * 2 * (20 + k_nb * maxc * 4 + maxc * 4))
+        block = int(min(_BLOCK, steps)) * 40                           # random numbers of one block
+        if float(worst_case(params.get("jump_radius"), 0) or 0) > 0:
+            return (N * maxc * 12 + N * (k_nb + 58) * 16 + block + dense,
+                    int(steps * 2 * (20 + (k_nb + 50) * maxc * 4 + maxc * 4)))
+        return N * maxc * 12 + N * (k_nb + 8) * 16 + block + dense, int(steps * 2 * (20 + k_nb * maxc * 4 + maxc * 4))
 
     def run(self, tissue: Tissue, params: Dict[str, Any], genome: Dict[str, Any], fields: Dict[str, Any],
             rng: np.random.Generator) -> Tissue:
@@ -223,9 +260,22 @@ class StochasticWiring:
         chem = resolve(params.get("chemistry", []), genome, fields) or []
         S = np.zeros((len(src), max(1, len(chem))))
         Dm = np.zeros((len(dst), max(1, len(chem))))
+        noise = float(resolve(params.get("label_noise", 0.0), genome, fields))
+        if noise < 0:
+            raise ValueError("stochastic_wiring: label_noise must be >= 0")
+        errors = {}                                                     # one error per cell and label, also if reused
+
+        def read(idx, genes, what):
+            x = _labels(tissue, idx, genes, what)
+            if noise > 0:
+                key = (what, str(genes))
+                if key not in errors:
+                    errors[key] = rng.standard_normal(len(idx))
+                x = x * np.maximum(0.0, 1.0 + noise * errors[key])
+            return x
         for p, c in enumerate(chem):
-            S[:, p] = _labels(tissue, src, c["src"], "source")
-            Dm[:, p] = float(c.get("alpha", 1.0)) * _labels(tissue, dst, c["dst"], "target")
+            S[:, p] = read(src, c["src"], "source")
+            Dm[:, p] = float(c.get("alpha", 1.0)) * read(dst, c["dst"], "target")
         comp_cfg = dict(_COMP_DEFAULTS, **(resolve(params.get("competition", {}), genome, fields) or {}))
         comp = np.array([comp_cfg[k] for k in ("A", "B", "D", "E", "alpha", "beta", "delta", "epsilon")], np.float64)
         act = resolve(params.get("activity", {}), genome, fields) or {}
@@ -247,18 +297,17 @@ class StochasticWiring:
 
         # target neighbours within 4a (cell list), U Gaussian; CSR, excluding self
         if gamma > 0:
-            from neurogenesis.spatial import CellList
-            cl = CellList(dst_xy, 4 * a)
-            qi, qj = cl.query_radius(dst_xy, 4 * a)
-            keep = qi != qj
-            qi, qj = qi[keep], qj[keep]
-            order = np.lexsort((qj, qi))
-            qi, qj = qi[order], qj[order]
-            d2 = ((dst_xy[qi] - dst_xy[qj]) ** 2).sum(1)
-            nb_ptr = np.r_[0, np.cumsum(np.bincount(qi, minlength=len(dst)))].astype(np.int64)
-            nb_idx, nb_u = qj.astype(np.int64), np.exp(-d2 / (2 * a * a))
+            nb_ptr, nb_idx, d2 = _neighbours(dst_xy, 4 * a, with_self=False)
+            nb_u = np.exp(-d2 / (2 * a * a))
         else:
             nb_ptr, nb_idx, nb_u = np.zeros(len(dst) + 1, np.int64), np.zeros(0, np.int64), np.zeros(0)
+        jump = float(resolve(params.get("jump_radius", 0.0), genome, fields))
+        if jump < 0:
+            raise ValueError("stochastic_wiring: jump_radius must be >= 0")
+        if jump > 0:
+            jump_ptr, jump_idx, _ = _neighbours(dst_xy, jump, with_self=True)
+        else:
+            jump_ptr, jump_idx = np.zeros(1, np.int64), np.zeros(0, np.int64)
 
         # initial state: existing src -> dst synapses, one unit each
         maxc = int(resolve(params.get("max_connections", 100), genome, fields))
@@ -295,7 +344,7 @@ class StochasticWiring:
             nb = min(_BLOCK, n_steps - done)
             u = rng.random((nb, 5))
             total = _chain_fast(nb, u, S, Dm, Cm, gamma, scaling, comp, nb_ptr, nb_idx, nb_u,
-                                pre, w, n_con, tot_src, tot_dst, fen, total)
+                                jump_ptr, jump_idx, pre, w, n_con, tot_src, tot_dst, fen, total)
             done += nb
 
         # write back: replace the projection's synapses

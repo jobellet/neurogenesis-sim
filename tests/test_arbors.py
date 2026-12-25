@@ -146,7 +146,7 @@ def test_arbor_synapses_clip_delays_with_a_warning_and_keep_signs():
     t.morphology.compartment[1:13] = DENDRITE
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        out = _run("arbor_synapses", t, {"contact_distance": 0.6, "axon_velocity": 0.1, "weight": 30})
+        out = _run("arbor_synapses", t, {"contact_distance": 0.6, "axon_velocity": 0.1, "weight": 30, "max_delay": 31})
     c = out.connectivity
     assert list(zip(c.pre, c.post)) == [(1, 0)] and c.weight[0] == -30 and c.delay[0] == 31
     assert any("clipped" in str(x.message) for x in w)
@@ -156,8 +156,8 @@ def test_arbor_synapses_max_delay_and_velocity_per_type():
     t = _two_cells()
     t.morphology.compartment[14:] = AXON
     t.morphology.compartment[1:13] = DENDRITE
-    long = _run("arbor_synapses", t, {"contact_distance": 0.6, "axon_velocity": 0.1, "max_delay": 127})
-    assert long.connectivity.delay[0] == 50                     # 5 / 0.1, no longer clipped at 31
+    long = _run("arbor_synapses", t, {"contact_distance": 0.6, "axon_velocity": 0.1})
+    assert long.connectivity.delay[0] == 50                     # 5 / 0.1: no clip at 31 by default (K4b)
 
     def typed():
         t = _two_cells()

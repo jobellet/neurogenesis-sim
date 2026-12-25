@@ -5,7 +5,11 @@ pub const NIN_BASE: usize = 33;
 /// All inputs: the base ones, the taste inputs (fruit of species k under the mouth; sensory cells only in brains whose
 /// genome has the `taste_cells` stage) and the social inputs (other foragers seen eating, left / right; sensory cells
 /// only with the `social_cells` stage)
-pub const NIN: usize = 38;
+pub const NIN: usize = 53;
+/// batch rq4 (2026-12-19): first odour-band input (15 = 3 odour channels x 5 intensity bands; channel c, band b at
+/// BAND0 + 5 c + b): smell receptors tuned to different intensities, as receptors of different affinity; sensory cells
+/// only in brains whose genome has the `odour_band_cells` stage
+pub const BAND0: usize = 38;
 /// First taste input (taste0, taste1, taste2)
 pub const TASTE0: usize = NIN_BASE;
 /// First social input (seeL, seeR)
@@ -39,6 +43,7 @@ pub const IN_LABELS: [&str; NIN] = [
 "odorL", "odorR", "headS", "headC",
 "taste0", "taste1", "taste2",
 "seeL", "seeR",
+"B00", "B01", "B02", "B03", "B04", "B10", "B11", "B12", "B13", "B14", "B20", "B21", "B22", "B23", "B24",
 ];
 pub const OUT_LABELS: [&str; NOUT] = [
 "fwd+", "fwd-", "left", "right", "eat", "bite", "repro", "mate",
@@ -100,6 +105,10 @@ if let Some((y, z)) = pos {
 return [0.03, y, z];
 }
 let b = l.as_bytes();
+if b[0] == b'B' && l.len() == 3 {
+let c = (b[1] - b'0') as f64; let bb = (b[2] - b'0') as f64;
+return [0.03, 0.3 + 0.1 * bb, 0.55 + 0.05 * c];
+}
 let g = match b[0] as char {
 'T' => 0.0,
 'F' => 1.0,
@@ -142,6 +151,11 @@ e[TAG_REWARD] = 1.0;
 }
 e
 }
+/// one phase of a three-phase latent-structure world (Params::od_phases)
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct OdPhase { pub from: f64, pub pairs: Vec<Vec<usize>>, pub singles: Vec<usize>, pub fruit: Vec<usize>, pub hazard: Vec<usize> }
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Params {
@@ -225,6 +239,141 @@ pub reward_rpe: f64,
 /// a delayed-toxic meal gives the good-meal signal (and good = 1) when eaten, as a food that tastes normal; only the harm
 /// comes later. Without it the missing signal at the meal tells a brain which fruit will harm it (batch v8 used that shortcut)
 pub delay_sweet: bool,
+/// batch dh1 (2026-12-17): no bad-taste signal at all: `bad` (input 27) is never set, neither at a toxic meal nor when a
+/// delayed harm arrives, and toxic meals taste good (as delaySweet). false = as before
+pub no_bad_taste: bool,
+/// batch dh1: when > 0, a delayed harm is not one pulse but a drain of the same total energy that decays with this time
+/// constant (s), starting when the delay has passed. 0 = one pulse (as before)
+pub harm_drain_tau: f64,
+/// batch dh1: interoceptive malaise. The body's meal signal (the third factor with rewardSource "meals") receives
+/// -homeoDaGain x the energy lost per second to drains, i.e. loss not explained by the body's own metabolism and movement;
+/// it carries no information about which meal caused it. With it, a delayed harm gives no -2 pulse. 0 = off
+pub homeo_da_gain: f64,
+/// batch dh1: the fast eligibility path learns only from positive third-factor signals; negative ones act only through
+/// the slow tag (whose Erlang cascade credits meals about 3 x eligSlowRise s old). false = as before
+pub fast_pos_only: bool,
+/// batch rq3 (2026-12-18): plant pools of the drifting-odour world, [region][species][variant][odour channel]. When not
+/// empty (1D track only), each life draws a region and a random variant per tree (own generator from the life's seed);
+/// odPerSp trees per species, in random order; trackStates must equal the number of trees. Empty = as before
+pub od_pools: Vec<Vec<Vec<Vec<f64>>>>,
+/// rq3: trees per species
+pub od_per_sp: usize,
+/// rq3 scripted reflex "odreflex": eat if w . odour + w_last > 0 (weights, the bias last)
+pub track_policy_w: Vec<f64>,
+/// rq3 scripted learner "odlearn": Gaussian generalization width (the threshold is trackPolicyTheta)
+pub track_policy_width: f64,
+/// batch rq4 (2026-12-19): presynaptic three-factor rule, as dopamine-gated plasticity at Kenyon-cell output synapses in
+/// the insect mushroom body: the eligibility of a plastic synapse is its presynaptic activity only (the postsynaptic
+/// cell need not fire), so a silent pathway can be recruited by the reward signal. false = as before (pre x post)
+pub elig_pre_only: bool,
+/// batch rq4 (2026-12-19): tuning width of the odour-band inputs (Gaussian in odour intensity, centres 0, .25 ... 1)
+pub od_band_width: f64,
+/// batch rq4 (2026-12-19): depression-only learning, as dopamine-induced long-term depression at Kenyon-cell output
+/// synapses in the insect mushroom body (Hige et al. 2015): a plastic synapse can only weaken (punishment weakens the
+/// approach (D1) synapses of the active cells, reward weakens their avoidance (D2) synapses). false = as before
+pub ltd_only: bool,
+/// batch rq4 (2026-12-19): an immediate toxic bite's dopamine dip scales with its harm (-harm / 25, as a good meal's signal is
+/// energy / 25 with rewardByEnergy) instead of the fixed -2. false = as before
+pub punish_by_harm: bool,
+/// batch rq4 (2026-12-19): rule-inference probe: when > 0, trees start with odours from the first half of their species'
+/// variants and at this time (s) all switch to fresh ones from the second half (same map). 0 = off
+pub od_swap_at: f64,
+/// batch rq4 (2026-12-19): short-term depression: recovery time constant (s) and drive gain of depressing synapses
+pub std_tau_rec: f64,
+/// ow1 (2026-12-21): open-ended worlds with nested hidden rules (default off; byte-identical when false)
+pub ow_on: bool,
+pub ow_mouth_cost: f64,
+pub ow_fleeting_w: f64,
+pub ow_taste_frac: f64,
+pub ow_signpost_dwell: f64,
+pub ow_jitter: bool,
+/// ow1 (2026-12-22): strength-invariant smell: the 15 odour-band inputs carry the odour divided by its strongest channel
+/// (divisive normalisation, as lateral inhibition in the insect antennal lobe), so the same odour at another strength gives
+/// the same bands. The raw channels (inp 23-25) still carry the strength. false = as before
+pub ow_smell_norm: bool,
+pub ow_templates: Vec<String>,
+pub ow_weights: Vec<f64>,
+pub ow_arm: String,
+pub ow_holdout: Vec<String>,
+pub ow_age_input: bool,
+pub ow_dark_context: bool,
+pub ow_gen_idx: usize,
+pub ow_life_sec: f64,
+/// ow1 review fix (2026-12-21): rule redraw timescale ("life" | "generation" | "multigen") and multigen period
+pub ow_rule_timescale: String,
+pub ow_rule_period: usize,
+/// ow1 review fix (2026-12-21): fraction of safe base-food trees so basic learners beat mouth_shut (0) from gen 0
+pub ow_safe_base_frac: f64,
+/// ow1 combined-brain review fixes (2026-12-21): pre-contact odour preview distance (px), non-silent bite delay (s),
+/// unconditional energy cost per taste sample, and chewing/sampling pause duration (s)
+pub ow_smell_lead: f64,
+pub ow_bite_delay: f64,
+pub ow_taste_cost: f64,
+pub ow_taste_time: f64,
+/// ow1 round 3 (2026-12-21): fraction of unpredicted `rand_silent` trees that are harmful traps
+/// and harm per bitten `rand_silent` trap, so blind always-open loses on average.
+pub ow_rand_silent_trap_frac: f64,
+pub ow_rand_silent_harm: f64,
+/// ow2 (2026-12-22): the 2-D orchard with nested hidden rules without a last level (src/ow2.rs); off by default
+pub ow2_on: bool,
+pub ow2: crate::ow2::Ow2Cfg,
+/// Phase 1 (2026-12-21, Deep Research): compact active 3D dendrites, iSTDP, BTSP, DDC duplication (all default off)
+pub dend_branches: usize,
+pub istdp_eta: f64,
+pub istdp_tau: f64,
+pub istdp_rho0: f64,
+pub ip_eta: f64,
+pub btsp_eta: f64,
+pub btsp_tau: f64,
+pub btsp_sym: f64,
+pub mut_dup_module: f64,
+/// batch rq4 (2026-12-19): weights frozen from this time (s; 0 = never); rule reversal at this time (s; 0 = never; trees
+/// keep their species, i.e. their harm, but take odours from the other side of the map); delay (s) of a toxic bite's harm
+/// in odour worlds (0 = immediate, as before)
+pub learn_freeze_at: f64,
+pub od_reverse_at: f64,
+pub od_harm_delay: f64,
+/// batch rq4 (2026-12-19): surprise-gated active forgetting: gain (per s, 0 = off), trace time constant (s), threshold
+pub reset_gain: f64,
+/// batch rq5 (2026-12-20, latent structure): predictor -> hazard species pairs ([P, H] lists) that set the tree order
+/// (a P tree is always followed by its H tree; other trees random); number of trees (0 = species x odPerSp);
+/// hazard species, start time and rate (energy per s of presence at a hazard tree, eaten or not; with a dopamine dip of
+/// rate / 25 per s and the bad input); odScrambleUntil > 0: until then the trees show the odours of a random
+/// permutation of the trees (control: the order carries no structure during exposure)
+pub od_pairs: Vec<Vec<usize>>,
+/// batch rq5c (2026-12-20, three-phase latent-structure test): from each phase's start time the trees are re-assigned:
+/// order from `pairs` ([A, B]: A always followed by B) and `singles` (drawn so that every listed species is equally
+/// frequent), fruit only on `fruit` species, harm (odHazardRate per s of presence) only at `hazard` species. Per phase and
+/// species, arrivals, seconds present and meals are counted (micro output `phases`). Empty = off
+pub od_phases: Vec<OdPhase>,
+/// batch rq5 (2026-12-20): synaptic scaling of Hebbian inputs: after each Hebbian update, the Hebbian input weights of
+/// each postsynaptic cell are rescaled to their birth total (homeostatic synaptic scaling). false = as before
+pub hebb_norm: bool,
+/// batch rq5c (2026-12-21): behavioural-time-scale plasticity (BTSP-like) for the Hebbian synapses instead of the rate
+/// correlation rule: each presynaptic cell keeps an eligibility (set to 1 by a spike, decaying with hebbBtspTau s); when
+/// the postsynaptic cell fires, each Hebbian input weight moves a fraction hebbBtspEta towards eligibility x hebbBtspWmax
+/// (inputs active in the last seconds potentiate, silent ones depress; Bittner et al. 2017, Milstein et al. 2021).
+/// hebbBtspTau 0 = off (rule as before)
+pub hebb_btsp_tau: f64,
+pub hebb_btsp_eta: f64,
+pub hebb_btsp_wmax: f64,
+/// BTSP plateau gating: plasticity only on a postsynaptic spike after silence (own eligibility below this value just
+/// before the spike, i.e. the onset of activity, like a dendritic plateau); 1 or more = every spike (as first built)
+pub hebb_btsp_onset: f64,
+pub od_n_trees: usize,
+pub od_hazard_species: Vec<usize>,
+pub od_hazard_from: f64,
+pub od_hazard_rate: f64,
+pub od_scramble_until: f64,
+pub reset_tau: f64,
+pub reset_thr: f64,
+pub std_gain: f64,
+/// batch rq4 (2026-12-19): stimulus-specific reward prediction error, as the feedback of mushroom-body output neurons
+/// onto their dopamine neurons (MBON -> DAN) or of striatal output onto midbrain dopamine cells: at each meal the
+/// dopamine signal is the outcome minus the brain's own current value estimate, V = rpeFbGain x (mean rate of the D1-like
+/// learned output cells - mean rate of the D2-like ones, Hz, filtered with rpeFbTau). 0 = off (as before)
+pub rpe_fb_gain: f64,
+pub rpe_fb_tau: f64,
 /// 1D track (2026-12-07, batch tr1): when > 0, the world is a ring track with this many states (trees) at equal spacing
 /// on one line (species 0, 1, 2, 0, 1, 2, ...); the animal only runs forward along it (turning is ignored), passes
 /// through the states, tastes (smells) the state it stands in whether or not fruit is left, can eat only when nearly
@@ -236,6 +385,7 @@ pub track_stop: f64,
 /// 1D track: record every visit of a state (enter, leave, species, meals) for `micro --events`
 pub track_log: bool,
 /// 1D track: a scripted reference policy instead of the brain's motor outputs: "camp" (stop at the first state and stay),
+/// "reflex" (as tour, but leaves a tree right after an immediately toxic meal there; no memory beyond the current tree),
 /// "tour" (run, stop at every state while it has fruit, eat whatever it is), "oracle" (as tour, but skip every state that
 /// is bad now: knows the rule, an upper bound), "learn1" (as tour, but avoid a species for the rest of the epoch after a
 /// toxic meal there: one-shot aversion, no model), "infer" (learn1, and knows which two species are coupled: a meal at one
@@ -382,6 +532,19 @@ pub mut_stage_dup: f64,
 pub mut_stage_swap: f64,
 pub mut_stage_toggle: f64,
 pub mut_eta: f64,
+/// sigma of the log-normal mutation of the da_space gene (batch da1); 0 = the gene does not mutate (frozen arm)
+pub mut_da_space: f64,
+/// sigma of the log-normal mutation of the receptor-gain genes da_rec_out / da_rec_hid (batch da2); 0 = frozen
+pub mut_da_rec: f64,
+/// sigma of the normal mutation of the da_cut gene (batch da2); 0 = frozen
+pub mut_da_cut: f64,
+/// analysis only (batch da2, never in a run): > 0 moves the dopamine release sites to as many randomly chosen region-5
+/// cells (seeded) when a brain is compiled; the signal still comes from the true dopamine cells
+pub shuffle_da_seed: u32,
+/// with shuffle_da_seed: rescale daSpace after the shuffle so that reach equals the reach of the true sites
+pub shuffle_da_match: bool,
+/// 1D track (batch cl2): shuffle the species order of the trees in each life (own generator); false = the fixed order
+pub track_shuffle: bool,
 }
 impl Default for Params {
 fn default() -> Self {
@@ -440,6 +603,76 @@ rule_seeded: false,
 reward_by_need: false,
 reward_rpe: 0.0,
 delay_sweet: false,
+no_bad_taste: false,
+harm_drain_tau: 0.0,
+homeo_da_gain: 0.0,
+fast_pos_only: false,
+od_pools: Vec::new(),
+od_per_sp: 10,
+track_policy_w: Vec::new(),
+track_policy_width: 0.1,
+elig_pre_only: false,
+od_band_width: 0.15,
+ltd_only: false,
+punish_by_harm: false,
+od_swap_at: 0.0,
+std_tau_rec: 0.1,
+ow_on: false,
+ow_mouth_cost: 1.5,
+ow_fleeting_w: 0.10,
+ow_taste_frac: 0.20,
+ow_signpost_dwell: 0.5,
+ow_jitter: true,
+ow_smell_norm: false,
+ow_templates: Vec::new(),
+ow_weights: Vec::new(),
+ow_arm: "fixed".into(),
+ow_holdout: Vec::new(),
+ow_age_input: true,
+ow_dark_context: true,
+ow_gen_idx: 0,
+ow_life_sec: 600.0,
+ow_rule_timescale: "life".into(),
+ow_rule_period: 10,
+ow_safe_base_frac: 0.25,
+ow_smell_lead: 24.0,
+ow_bite_delay: 0.16,
+ow_taste_cost: 30.0,
+ow_taste_time: 0.60,
+ow_rand_silent_trap_frac: 0.75,
+ow_rand_silent_harm: 480.0,
+ow2_on: false,
+ow2: crate::ow2::Ow2Cfg::default(),
+dend_branches: 0,
+istdp_eta: 0.0,
+istdp_tau: 20.0,
+istdp_rho0: 0.015,
+ip_eta: 0.0,
+btsp_eta: 0.0,
+btsp_tau: 3000.0,
+btsp_sym: 0.0,
+mut_dup_module: 0.0,
+learn_freeze_at: 0.0,
+od_reverse_at: 0.0,
+od_harm_delay: 0.0,
+reset_gain: 0.0,
+od_pairs: Vec::new(),
+od_phases: Vec::new(),
+hebb_btsp_tau: 0.0,
+hebb_btsp_eta: 0.2,
+hebb_btsp_wmax: 200.0,
+hebb_btsp_onset: 1.0,
+hebb_norm: false,
+od_n_trees: 0,
+od_hazard_species: Vec::new(),
+od_hazard_from: 0.0,
+od_hazard_rate: 0.0,
+od_scramble_until: 0.0,
+reset_tau: 30.0,
+reset_thr: 0.1,
+std_gain: 1.0,
+rpe_fb_gain: 0.0,
+rpe_fb_tau: 0.2,
 track_states: 0,
 track_stop: 0.2,
 track_log: false,
@@ -546,6 +779,12 @@ mut_stage_dup: 0.01,
 mut_stage_swap: 0.01,
 mut_stage_toggle: 0.005,
 mut_eta: 0.075,
+mut_da_space: 0.3,
+mut_da_rec: 0.3,
+mut_da_cut: 0.05,
+shuffle_da_seed: 0,
+shuffle_da_match: false,
+track_shuffle: false,
 }
 }
 }
@@ -634,7 +873,9 @@ toxic: false,
 pub fn species_with_overrides(mut sp: Vec<TreeSpecies>, ov: Option<&serde_json::Value>) -> Vec<TreeSpecies> {
 if let Some(list) = ov.and_then(|v| v.as_array()) {
 for (i, o) in list.iter().enumerate() {
-if i >= sp.len() { break; }
+// batch rq3: a list longer than the defaults adds species (copies of the last default, then overridden); no world file
+// listed more than 3 before (checked 2026-12-18), so older worlds are unchanged
+if i >= sp.len() { let last = sp.last().cloned().unwrap(); sp.push(last); }
 if let (Ok(mut cur), Some(map)) = (serde_json::to_value(&sp[i]), o.as_object()) {
 if let Some(cm) = cur.as_object_mut() { for (k, v) in map { cm.insert(k.clone(), v.clone()); } }
 if let Ok(u) = serde_json::from_value(cur) { sp[i] = u; }

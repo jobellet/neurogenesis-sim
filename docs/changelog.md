@@ -1,5 +1,52 @@
 # Changelog
 
+## Unreleased (December 2026)
+- Exports to other simulators are for simple spiking networks only: point LIF neurons, drivers, one weight and one delay per
+  synapse. A network with 3D dendrites, conductance synapses, another neuron model or an extra current is refused
+  (`NotSimpleError`) and no longer written without them. `SNNNetwork.special` and `special_features()` hold these features, also
+  in JSON and NPZ files.
+- Circuit catalogue: five circuits that did not exist, invented author numbers and an invented DOI are removed. The remaining
+  card is shown with its measured values. An ORCID is optional in a card.
+- Early coupling (C20): stage `gap_junction_couple`, reciprocal excitatory synapses between neighbours in a
+  developmental window. An approximation of gap junctions: spikes pass, subthreshold currents do not.
+- Active dendrites (C29): neuron model `active_dendrite` (NMDA-like synapses with magnesium block, plateau potentials),
+  `CaptureSignal`, and `run_plastic`, in which the cells' own plateaus drive `BTSPRule` and `ConsolidationRule`.
+- `cluster_boutons` (C19): `placement` puts contacts on arbor compartments, `split` makes one synapse per contact.
+- Delays (K4b): `arbor_synapses` and `import_connectome` use `max_delay` (default 255 ticks) instead of a fixed 31.
+  Networks with longer paths keep their delays now; `max_delay=31` gives the old result.
+- Probability rules in large projections (D2): `register("probability", name, pairs=fn)`; built-in rules unchanged.
+- Development and simulation in turns (C26): `neurogenesis.lifelong` runs any stages between simulation blocks; cells keep
+  their slot, the kernel state is carried over and the kernel is compiled once within the reserved size.
+- Growth history of arbors (N6): `grow_arbors` option `record_growth`, `ArborStore.at_step`, `temporal_barcodes`,
+  `temporal_barcode_distance` and the fit metric of that name.
+- Receptive fields (E2): `neurogenesis.analysis.receptive_fields` and the fit metric `receptive_field`.
+- Exports to PyNN (J4: NEST, NEURON, Brian 2) and NeuroML 2 (J5: jNeuroML): formats `pynn` and `neuroml` of
+  `neurogenesis.interop`, with drivers as spike sources or replayed from a raster; `scripts/compare_simulators.py` compares
+  the spike statistics of five routes with `lif_int` (J6). Correction: PyNN reads the SONATA circuits only after one change
+  in `edge_types.csv` (`docs/integration/other-simulators.md`).
+- Morphologies through NeuroM and navis (J7): `neurogenesis.data.read_morphologies`, `from_neurom`, `from_navis`, `to_navis`.
+- Gene-expression grids as fields (J8): `neurogenesis.data.expression` (`expression_field`, `read_expression_grid`,
+  `box_transform`, `fit_transform`, `structure_centres`) and the field operation `Transformed`.
+- Recordings as fit targets (J9): `neurogenesis.data.recordings` (NWB, neo), `neurogenesis.analysis.spikes`, fit metrics
+  `spike_statistic` and `psth_distance`. Targets of one evaluation share the simulation.
+- EEG and grown arbors (J14): `sphere_eeg_lead_field` (potential on the scalp of a head of concentric shells),
+  `arbor_dipoles` and `arbor_synaptic_dipoles` (dipole of each cell of an `ArborStore` from the place of its synapses).
+- Docs networks (J12): the networks of four examples open in the 3D viewer from their docs pages; `?network=` centres and
+  scales a network into view.
+- Connection statistics (J10): `weight_distribution`, `triad_census` and `motif_ratios` in `analysis.connectome`; fit
+  metrics `weight_distribution` and `motif`; `extract_fitting_targets(network=True)` and `compare_network_statistics`;
+  validation assays can gate them (`{"readout": {"measure": "reciprocity"}}` raised `KeyError` before).
+- Studies: `neurogenesis.study` and `python -m neurogenesis study`: a plan in a file (question, inventory, provenance of every
+  number, fit set, held-out set, seeds), one test per version of a committed plan, and a log of every run
+  (`docs/tutorials/studies.md`, `examples/studies/division_rounds`). `fit` and `jacobian` refuse targets marked
+  `"held_out": true`; targets can be measured in a `condition` (a mutant: other genes, or stages left out).
+- `refine_by_activity`: options `prune` (remove synapses on the activity just simulated) and `model` (any neuron model).
+- `stochastic_wiring`: options `jump_radius` (axons spread locally) and `label_noise`; its memory estimate counts the
+  random numbers of short chains correctly.
+- `partner_select`: transmitter-receptor match with a pharmacology `profile` (P2). Receptor sign `"invert"` and the built-in
+  profile `"receptor_sign"`, equal to the weight rule of that name.
+- Demos: an evolved 1-D forager with hidden rules and a 2-D orchard with nested rules (`docs/demos.md`).
+
 ## Unreleased (November 2026)
 - `neurogenesis.analysis.extracellular` (J14): the electric and magnetic signals of synaptic currents. Current dipoles
   of ball-and-stick cells (`cable_dipole`, `cable_currents`) and of reconstructed dendritic trees (`tree_currents`,

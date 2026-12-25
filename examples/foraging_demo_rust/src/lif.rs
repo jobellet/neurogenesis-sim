@@ -59,6 +59,42 @@ pub wf: Vec<f32>,
 pub w0: Vec<f32>,
 pub da: Vec<usize>,
 pub da_near: Vec<f32>,
+/// batch rq4: per neuron, the sign of the reward signal in the learning of its input synapses (tissue dsg; -1 = D2-like)
+pub dsg: Vec<f32>,
+/// batch rq4: per synapse, the release probability of short-term depression (postsynaptic cell's stdu; 0 = none),
+/// the recovery time constant (ticks) and the drive gain
+pub std_u: Vec<f32>,
+pub use_std: bool,
+/// batch rq4: per cell learning compartment (tissue cmp_*); use_cmp when any cell differs from the default
+pub cmp_tau: Vec<f32>,
+pub cmp_eta: Vec<f32>,
+pub cmp_gate: Vec<u8>,
+pub cmp_relax: Vec<f32>,
+pub use_cmp: bool,
+pub cmp_bidir: Vec<u8>,
+pub cmp_hab: Vec<f32>,
+pub nov_cells: Vec<usize>,
+pub surp_cells: Vec<usize>,
+/// batch rq4: two-compartment cells (BAC firing): per synapse apical flag, the apical cells and their parameters
+pub syn_ap: Vec<u8>,
+pub use_ap: bool,
+pub ap_cells: Vec<usize>,
+pub ap_thr: Vec<i32>,
+pub ap_leak: Vec<u8>,
+pub ap_cpl: Vec<u8>,
+pub ap_win: Vec<u8>,
+pub ap_len: Vec<u8>,
+pub ap_drive: Vec<i32>,
+/// batch rq4: slow NMDA-like integration cells
+pub use_nmda: bool,
+pub nmda_cells: Vec<usize>,
+pub nmda_g: Vec<i32>,
+pub nmda_k: Vec<u8>,
+pub nmda_vmg: Vec<i32>,
+pub std_tau: f32,
+pub std_gain: f32,
+/// receptor gain per cell (batch da2); empty when the genome has no gain gene (then near = da_near, as before)
+pub da_gain: Vec<f32>,
 pub hid: Vec<usize>,
 pub ach: Vec<usize>,
 pub ht: Vec<usize>,
@@ -98,6 +134,30 @@ pub slow_in: Vec<i32>,
 pub wm_drive: Vec<f32>,
 #[serde(default)]
 pub use_slow: bool,
+/// batch rq4: short-term depression state per synapse (available resources x, tick of the last update) and the tick count
+#[serde(default)]
+pub std_x: Vec<f32>,
+#[serde(default)]
+pub std_t: Vec<u32>,
+#[serde(default)]
+pub tick: u32,
+/// batch rq4: slow surprise trace (active forgetting)
+#[serde(default)]
+pub surp_tr: f32,
+/// batch rq4: apical compartment potential, tick of the last somatic spike, plateau ticks left, plateau count
+#[serde(default)]
+pub ap_v: Vec<i32>,
+#[serde(default)]
+pub last_spk: Vec<u32>,
+#[serde(default)]
+pub ap_left: Vec<u8>,
+#[serde(default)]
+pub ap_count: Vec<u32>,
+/// batch rq4: NMDA-like slow pool and this tick's excitatory input to it
+#[serde(default)]
+pub nmda_s: Vec<i32>,
+#[serde(default)]
+pub nmda_in: Vec<i32>,
 }
 pub fn compile_net(t: &Tissue, p: &Params) -> Net {
 let n = t.n;
@@ -192,18 +252,42 @@ if ((t.tx[i] >> 4) & 1) != 0 { ht.push(i); }
 }
 let mut da_near = vec![1.0f32; n];
 if !da.is_empty() {
-let sp = p.da_space.max(0.01);
-let inv_n = 2.0 / (da.len() as f64);
-for j in 0..n {
-let mut s2 = 0.0;
-for &q in &da {
-s2 += (-t.dist3(j, q) / sp).jexp();
+let sp = t.da_space.unwrap_or(p.da_space).max(0.01);
+da_near = da_near_from(t, &da, sp);
+// analysis only (batch da2): the release sites move to as many random region-5 cells; optionally rescale the spread so
+// that reach (postsynaptic cells of plastic synapses with da_near >= 0.5) equals the reach of the true sites
+if p.shuffle_da_seed > 0 {
+let pool: Vec<usize> = (0..n).filter(|&i| t.role[i] == 0 && t.region[i] == 5).collect();
+if pool.len() >= da.len() {
+let mut rng = crate::rng::Mulberry32::new(p.shuffle_da_seed.wrapping_mul(2654435761) ^ (n as u32).wrapping_mul(0x9e37_79b1) ^ (da.len() as u32));
+let mut pick = pool.clone();
+for k in 0..da.len() { let j = k + rng.rint(pick.len() - k); pick.swap(k, j); }
+let sites: Vec<usize> = pick[..da.len()].to_vec();
+let mut post: Vec<usize> = (0..s.pre.len()).filter(|&k| s.plastic[k] != 0).map(|k| s.post[k]).collect();
+post.sort_unstable(); post.dedup();
+let reach = |near: &Vec<f32>| if post.is_empty() { 0.0 } else { post.iter().filter(|&&j| near[j] >= 0.5).count() as f64 / post.len() as f64 };
+let target = reach(&da_near);
+let mut sp2 = sp;
+if p.shuffle_da_match && !post.is_empty() {
+// smallest spread (log bisection over [0.005, 50]) whose reach is at least the target
+let (mut lo, mut hi) = (0.005f64.jln(), 50f64.jln());
+if reach(&da_near_from(t, &sites, hi.jexp())) >= target {
+for _ in 0..40 { let mid = 0.5 * (lo + hi); if reach(&da_near_from(t, &sites, mid.jexp())) >= target { hi = mid; } else { lo = mid; } }
+sp2 = hi.jexp();
+} else { sp2 = 50.0; }
 }
-da_near[j] = (s2 * inv_n).min(1.0) as f32;
+da_near = da_near_from(t, &sites, sp2);
 }
 }
+}
+let da_gain: Vec<f32> = if t.da_rec_out.is_some() || t.da_rec_hid.is_some() {
+let (go, gh) = (t.da_rec_out.unwrap_or(1.0) as f32, t.da_rec_hid.unwrap_or(1.0) as f32);
+(0..n).map(|j| if t.role[j] == 2 { go } else { gh }).collect()
+} else { Vec::new() };
 let mut inh_syn = Vec::new();
 let mut hebb_syn = Vec::new();
+// batch rq5: with flagged cells, only their internal plastic inputs are Hebbian
+let any_hebb_flag = t.cmp_hebb.iter().any(|&x| x != 0);
 let mut hid_syn = Vec::new();
 for k in 0..e {
 if t.sign[pre[k]] < 0 && t.role[pre[k]] == 0 && t.role[col[k]] != 1 {
@@ -211,13 +295,14 @@ inh_syn.push(k);
 }
 if t.role[pre[k]] == 0 && t.role[col[k]] == 0 {
 hid_syn.push(k);
-if t.syn.plastic[tis[k]] != 0 {
+if t.syn.plastic[tis[k]] != 0 && (!any_hebb_flag || t.cmp_hebb.get(col[k]).copied().unwrap_or(0) != 0) {
 hebb_syn.push(k);
 }
 }
 }
-let is_hebb_q: Vec<u8> = plastic.iter().map(|&k| if t.role[pre[k]] == 0 && t.role[col[k]] == 0 { 1 } else { 0 }).collect();
+let is_hebb_q: Vec<u8> = plastic.iter().map(|&k| if t.role[pre[k]] == 0 && t.role[col[k]] == 0 && (!any_hebb_flag || t.cmp_hebb.get(col[k]).copied().unwrap_or(0) != 0) { 1 } else { 0 }).collect();
 let thr_f: Vec<f32> = thr.iter().map(|&x| x as f32).collect();
+let std_u: Vec<f32> = (0..e).map(|k| t.stdu.get(col[k]).copied().unwrap_or(0.0)).collect();
 let elig = vec![0.0f32; plastic.len()];
 let elig_a = vec![0.0f32; plastic.len()];
 let elig_b = vec![0.0f32; plastic.len()];
@@ -225,11 +310,61 @@ let elig_c = vec![0.0f32; plastic.len()];
 let elig_d = vec![0.0f32; plastic.len()];
 Net {
 n, e, thr, sv, ss, refr, mode, pth, bp, bd, in_idx, out_idx, n_dev,
-ib, ad_i, ad_s, tgt, use_ib, use_ad,
+ib, ad_i, ad_s, tgt, use_ib, use_ad, dsg: (0..n).map(|i| t.dsg.get(i).copied().unwrap_or(1) as f32).collect(),
+use_std: std_u.iter().any(|&u| u > 0.0), std_u,
+use_cmp: (0..n).any(|i| t.cmp_tau.get(i).copied().unwrap_or(0.0) > 0.0 || t.cmp_eta.get(i).copied().unwrap_or(1.0) != 1.0 || t.cmp_gate.get(i).copied().unwrap_or(0) != 0 || t.cmp_relax.get(i).copied().unwrap_or(0.0) > 0.0 || t.cmp_bidir.get(i).copied().unwrap_or(0) != 0 || t.cmp_hab.get(i).copied().unwrap_or(0.0) > 0.0 || t.cmp_nov.get(i).copied().unwrap_or(0) != 0 || t.cmp_surp.get(i).copied().unwrap_or(0) != 0),
+cmp_tau: (0..n).map(|i| t.cmp_tau.get(i).copied().unwrap_or(0.0)).collect(), cmp_eta: (0..n).map(|i| t.cmp_eta.get(i).copied().unwrap_or(1.0)).collect(),
+cmp_gate: (0..n).map(|i| t.cmp_gate.get(i).copied().unwrap_or(0)).collect(), cmp_bidir: (0..n).map(|i| t.cmp_bidir.get(i).copied().unwrap_or(0)).collect(), cmp_hab: (0..n).map(|i| t.cmp_hab.get(i).copied().unwrap_or(0.0)).collect(), nov_cells: (0..n).filter(|&i| t.cmp_nov.get(i).copied().unwrap_or(0) != 0).collect(), surp_cells: (0..n).filter(|&i| t.cmp_surp.get(i).copied().unwrap_or(0) != 0).collect(),
+use_ap: (0..n).any(|i| t.ap_thr.get(i).copied().unwrap_or(0) > 0), ap_cells: (0..n).filter(|&i| t.ap_thr.get(i).copied().unwrap_or(0) > 0).collect(),
+syn_ap: (0..e).map(|k| t.syn.ap.get(tis[k]).copied().unwrap_or(0)).collect(),
+ap_thr: (0..n).map(|i| t.ap_thr.get(i).copied().unwrap_or(0)).collect(), ap_leak: (0..n).map(|i| t.ap_leak.get(i).copied().unwrap_or(4)).collect(),
+ap_cpl: (0..n).map(|i| t.ap_cpl.get(i).copied().unwrap_or(6)).collect(), ap_win: (0..n).map(|i| t.ap_win.get(i).copied().unwrap_or(6)).collect(),
+ap_len: (0..n).map(|i| t.ap_len.get(i).copied().unwrap_or(9)).collect(),
+use_nmda: (0..n).any(|i| t.nmda_g.get(i).copied().unwrap_or(0) > 0), nmda_cells: (0..n).filter(|&i| t.nmda_g.get(i).copied().unwrap_or(0) > 0).collect(),
+nmda_g: (0..n).map(|i| t.nmda_g.get(i).copied().unwrap_or(0)).collect(), nmda_k: (0..n).map(|i| t.nmda_k.get(i).copied().unwrap_or(6)).collect(), nmda_vmg: (0..n).map(|i| t.nmda_vmg.get(i).copied().unwrap_or(0)).collect(), ap_drive: (0..n).map(|i| t.ap_drive.get(i).copied().unwrap_or(0)).collect(), cmp_relax: (0..n).map(|i| t.cmp_relax.get(i).copied().unwrap_or(0.0)).collect(), std_tau: (p.std_tau_rec * (p.ticks as f64) / crate::params::DT).max(1.0) as f32, std_gain: p.std_gain as f32,
 row_ptr, col, w, d, pre, tis, plastic, wf, w0,
-da, da_near, hid, ach, ht, inh_syn, thr_f, elig,
+da, da_near, da_gain, hid, ach, ht, inh_syn, thr_f, elig,
 elig_a, elig_b, elig_c, elig_d, hebb_syn, is_hebb_q, hid_syn,
 }
+}
+/// da_near of every cell for dopamine release sites `sites` and spread `sp` (the formula of compile_net)
+pub fn da_near_from(t: &Tissue, sites: &[usize], sp: f64) -> Vec<f32> {
+let n = t.n;
+let sp = sp.max(0.01);
+let inv_n = 2.0 / (sites.len() as f64);
+(0..n).map(|j| {
+let mut s2 = 0.0;
+for &q in sites { s2 += (-t.dist3(j, q) / sp).jexp(); }
+(s2 * inv_n).min(1.0) as f32
+}).collect()
+}
+/// Placement (batch da2): for the postsynaptic cells of plastic synapses, the median distance to the nearest dopamine cell
+/// and the median distance to the dopamine cells' centroid
+pub fn da_placement(t: &Tissue, net: &Net) -> Option<(f64, f64)> {
+if net.da.is_empty() || net.plastic.is_empty() { return None; }
+let mut post: Vec<usize> = net.plastic.iter().map(|&k| net.col[k]).collect();
+post.sort_unstable(); post.dedup();
+let k = net.da.len() as f64;
+let c = [net.da.iter().map(|&q| t.x[q]).sum::<f64>() / k, net.da.iter().map(|&q| t.y[q]).sum::<f64>() / k, net.da.iter().map(|&q| t.z[q]).sum::<f64>() / k];
+let med = |mut v: Vec<f64>| { v.sort_by(|a, b| a.total_cmp(b)); let m = v.len(); if m % 2 == 1 { v[m / 2] } else { 0.5 * (v[m / 2 - 1] + v[m / 2]) } };
+let near: Vec<f64> = post.iter().map(|&j| net.da.iter().map(|&q| t.dist3(j, q)).fold(f64::INFINITY, f64::min)).collect();
+let cen: Vec<f64> = post.iter().map(|&j| crate::jsmath::hypot(&[t.x[j] - c[0], t.y[j] - c[1], t.z[j] - c[2]])).collect();
+Some((med(near), med(cen)))
+}
+/// Reach of the dopamine signal (batch da1): the share of the postsynaptic cells of plastic synapses with da_near >= 0.5,
+/// and the number of those cells. None when the brain has no dopamine cell or no plastic synapse.
+pub fn da_reach(net: &Net) -> Option<(f64, usize)> {
+if net.da.is_empty() || net.plastic.is_empty() { return None; }
+let mut post: Vec<usize> = net.plastic.iter().map(|&k| net.col[k]).collect();
+post.sort_unstable(); post.dedup();
+let r = post.iter().filter(|&&j| net.da_near[j] >= 0.5).count();
+Some((r as f64 / post.len() as f64, post.len()))
+}
+/// Distances from each postsynaptic cell of a plastic synapse to every dopamine cell (batch da1, step A.5)
+pub fn da_post_distances(t: &Tissue, net: &Net) -> Vec<Vec<f64>> {
+let mut post: Vec<usize> = net.plastic.iter().map(|&k| net.col[k]).collect();
+post.sort_unstable(); post.dedup();
+post.iter().map(|&j| net.da.iter().map(|&q| t.dist3(j, q)).collect()).collect()
 }
 pub fn new_net_state(net: &Net, seed: u32) -> NetState {
 let n = net.n;
@@ -251,6 +386,16 @@ islow: vec![0.0; n],
 slow_in: vec![0; n],
 wm_drive: vec![0.0; n],
 use_slow: false,
+std_x: Vec::new(),
+std_t: Vec::new(),
+tick: 0,
+surp_tr: 0.0,
+ap_v: Vec::new(),
+last_spk: Vec::new(),
+ap_left: Vec::new(),
+ap_count: Vec::new(),
+nmda_s: Vec::new(),
+nmda_in: Vec::new(),
 }
 }
 /// Core integer LIF tick — hot inner loop.
@@ -267,6 +412,37 @@ let mut count = 0u32;
 let use_ib = net.use_ib;
 let use_ad = net.use_ad;
 let use_slow = st.use_slow && st.slow_in.len() >= n;
+// batch rq4: apical compartments (BAC firing). Leak; weak forward coupling into the soma; a plateau when the apical
+// potential crosses its threshold within ap_win ticks after a somatic spike (back-propagating action potential) or
+// crosses twice the threshold on its own; during the plateau (ap_len ticks) the soma receives ap_drive each tick -> burst
+let use_apc = net.use_ap;
+if use_apc {
+if st.ap_v.len() != n { st.ap_v = vec![0; n]; st.last_spk = vec![u32::MAX / 2; n]; st.ap_left = vec![0; n]; st.ap_count = vec![0; n]; }
+for &i in &net.ap_cells {
+let mut a = st.ap_v[i];
+a -= a >> net.ap_leak[i];
+st.isyn[i] += a >> net.ap_cpl[i];
+let recent = st.tick.wrapping_sub(st.last_spk[i]) <= net.ap_win[i] as u32;
+if st.ap_left[i] == 0 && ((recent && a >= net.ap_thr[i]) || a >= 2 * net.ap_thr[i]) {
+st.ap_left[i] = net.ap_len[i]; st.ap_count[i] += 1; a = 0;
+}
+if st.ap_left[i] > 0 { st.isyn[i] += net.ap_drive[i]; st.ap_left[i] -= 1; }
+st.ap_v[i] = a;
+}
+}
+// batch rq4: slow NMDA-like integration: the pool integrates the cell's excitatory synaptic input (leak shift nmda_k)
+// and returns gain x pool >> 8 as current, x1.5 when the membrane is above nmda_vmg (Mg2+ unblock, piecewise linear)
+if net.use_nmda {
+if st.nmda_s.len() != n { st.nmda_s = vec![0; n]; st.nmda_in = vec![0; n]; }
+for &i in &net.nmda_cells {
+let mut s = st.nmda_s[i];
+s += st.nmda_in[i] - (s >> net.nmda_k[i]);
+st.nmda_in[i] = 0;
+let cur = (net.nmda_g[i] as i64 * s as i64 >> 8) as i32;
+st.isyn[i] += if st.v[i] as i32 >= net.nmda_vmg[i] { cur + (cur >> 1) } else { cur };
+st.nmda_s[i] = s;
+}
+}
 // slices of length n: the compiler can then drop the bounds checks in the loops below
 let (v, isyn, refc, ph, spk, cnt, bits, ad) = (&mut st.v[..n], &mut st.isyn[..n], &mut st.refc[..n], &mut st.ph[..n], &mut st.spk[..n], &mut st.cnt[..n], &mut st.bits[..n], &mut st.ad[..n]);
 let (sv, ss, ib, ad_s, ad_i, thr, mode, pth, bp, bd, refr) = (&net.sv[..n], &net.ss[..n], &net.ib[..n], &net.ad_s[..n], &net.ad_i[..n], &net.thr[..n], &net.mode[..n], &net.pth[..n], &net.bp[..n], &net.bd[..n], &net.refr[..n]);
@@ -332,6 +508,7 @@ s = 0;
 x = -256;
 }
 if s != 0 {
+if use_apc { st.last_spk[i] = st.tick; }
 refc[i] = refr[i];
 v[i] = -256;
 count += 1;
@@ -352,12 +529,35 @@ for i in 0..n {
 let b = bits[i];
 if b == 0 { continue; }
 let (start, end) = (rp[i], rp[i + 1]);
+if net.use_std || net.use_ap || net.use_nmda {
+for k in start..end {
+if ((b >> d[k]) & 1) != 0 {
+if net.use_ap && net.syn_ap[k] != 0 { st.ap_v[col[k]] += w[k] as i32; continue; }
+if net.use_nmda && w[k] > 0 && net.nmda_g[col[k]] > 0 { st.nmda_in[col[k]] += w[k] as i32; }
+let u = if net.use_std { net.std_u[k] } else { 0.0 };
+if u > 0.0 {
+// vesicle depletion: resources recover towards 1 with std_tau; each delivered spike releases U x of them
+if st.std_x.len() != e { st.std_x = vec![1.0; e]; st.std_t = vec![0; e]; }
+let dtk = st.tick.wrapping_sub(st.std_t[k]) as f32;
+let x = 1.0 - (1.0 - st.std_x[k]) * (-dtk / net.std_tau).exp();
+let rel = u * x;
+st.std_x[k] = x - rel;
+st.std_t[k] = st.tick;
+isyn[col[k]] += (w[k] as f32 * rel * net.std_gain).round() as i32;
+} else {
+isyn[col[k]] += w[k] as i32;
+}
+}
+}
+} else {
 for k in start..end {
 if ((b >> d[k]) & 1) != 0 {
 isyn[col[k]] += w[k] as i32;
 }
 }
 }
+}
+st.tick = st.tick.wrapping_add(1);
 st.rng = rng;
 count
 }
@@ -454,6 +654,8 @@ pub da: f64,
 pub ach: f64,
 pub ht: f64,
 pub spikes: u32,
+/// the dopamine cells' mean rate in the last step (spikes per cell per tick; -1 without dopamine cells); recorded only, never used
+pub da_rate: f64,
 }
 impl BrainRuntime {
 #[inline]
@@ -544,6 +746,7 @@ Some(old) => old + (r - old) * alpha_da,
 let meals = p.reward_source == "meals";
 let mut da_sig = if p.reward_fallback || meals { dopa } else { 0.0 };
 let r_da = rate_of(&net.da, &st.cnt);
+rt.da_rate = r_da;
 if r_da >= 0.0 && !meals {
 let ph = phasic(r_da, &mut rt.da_base);
 da_sig = if ph > 0.0 { ph.min(p.da_burst_max) } else { ph * p.da_dip_gain };
@@ -616,7 +819,29 @@ st.slow_in.fill(0);
 let hebb_active = p.hebb_scale > 0.0 && cfg.eta_hebb > 0.0 && p.learn_scale > 0.0 && !net.hebb_syn.is_empty();
 let slow_active = p.elig_slow_tau > 0.0 && cfg.eta_slow != 0.0 && p.learn_scale > 0.0;
 // Unsupervised associative Hebbian plasticity on internal hidden->hidden synapses
-if hebb_active {
+if hebb_active && p.hebb_btsp_tau > 0.0 {
+// batch rq5c: BTSP-like rule (see Params::hebb_btsp_tau); tr_hebb holds the presynaptic eligibility
+let dec = (-dt / p.hebb_btsp_tau.max(0.01)).jexp() as f32;
+let onset_thr = p.hebb_btsp_onset as f32;
+let mut onset = vec![false; net.n];
+for &i in &net.hid {
+let e = st.tr_hebb[i] * dec;
+onset[i] = st.cnt[i] > 0 && (onset_thr >= 1.0 || e < onset_thr);
+st.tr_hebb[i] = if st.cnt[i] > 0 { 1.0 } else { e };
+}
+let eta = (p.hebb_btsp_eta as f32).clamp(0.0, 1.0); let wmax = p.hebb_btsp_wmax as f32;
+for &k in &net.hebb_syn {
+let po = net.col[k];
+if !onset[po] { continue; }
+let pi = net.pre[k];
+let sg = if net.w0[k] < 0.0 { -1.0f32 } else { 1.0f32 };
+let w_abs = net.wf[k].abs();
+let w_new = (w_abs + eta * (st.tr_hebb[pi] * wmax - w_abs)).clamp(0.0, 2047.0);
+net.wf[k] = sg * w_new;
+let wi = net.wf[k].round() as i16;
+if wi != net.w[k] { net.w[k] = wi; tis.syn.w[net.tis[k]] = wi; }
+}
+} else if hebb_active {
 let a_tr = (1.0 - (-dt / p.hebb_tau.max(0.05)).jexp()) as f32;
 let a_ms = (1.0 - (-dt / p.hebb_avg_tau.max(0.5)).jexp()) as f32;
 for &i in &net.hid {
@@ -637,6 +862,7 @@ let w_abs = net.wf[k].abs();
 let dw = lr_h * (dr_pre * dr_post - hd * (w_abs / 1000.0) * r_post * r_post);
 let wf = sg * (w_abs + dw).clamp(0.0, 2047.0);
 net.wf[k] = wf;
+if !p.hebb_norm {
 let wi = wf.round() as i16;
 if wi != net.w[k] {
 net.w[k] = wi;
@@ -644,10 +870,22 @@ tis.syn.w[net.tis[k]] = wi;
 }
 }
 }
+if p.hebb_norm {
+// synaptic scaling: rescale each postsynaptic cell's Hebbian inputs to their birth total
+let mut sum = vec![0.0f32; net.n]; let mut sum0 = vec![0.0f32; net.n];
+for &k in &net.hebb_syn { let po = net.col[k]; sum[po] += net.wf[k].abs(); sum0[po] += net.w0[k].abs(); }
+for &k in &net.hebb_syn {
+let po = net.col[k];
+if sum[po] > 0.0 { net.wf[k] *= sum0[po] / sum[po]; }
+let wi = net.wf[k].round().clamp(-2047.0, 2047.0) as i16;
+if wi != net.w[k] { net.w[k] = wi; tis.syn.w[net.tis[k]] = wi; }
+}
+}
+}
 // Reward-modulated three-factor plasticity with fast eligibility + slow synaptic tag
 if (eta != 0.0 || slow_active) && p.learn_scale > 0.0 && !net.plastic.is_empty() {
 let dec = (-dt / p.elig_tau.max(0.01)).jexp() as f32;
-let lr = if eta != 0.0 && da_sig.abs() > 0.01 {
+let lr = if eta != 0.0 && da_sig.abs() > 0.01 && !(p.fast_pos_only && da_sig < 0.0) {
 (eta * da_sig * lr_mult * dt * p.learn_scale) as f32
 } else {
 0.0
@@ -677,6 +915,19 @@ let xfer = if slow_active {
 };
 let gate = if slow_active && p.slow_tag_gate_meal { inp[26].min(1.0) as f32 } else { 1.0 };
 let rel = if p.plast_tau > 0.0 { (dt / p.plast_tau) as f32 } else { 0.0 };
+// batch rq4: ingestion gate (efference copy of the eat command, smoothed motor output above its offset)
+let eat_gate = ((rt.mot.get(4).copied().unwrap_or(0.0) - 0.25) * 4.0).clamp(0.0, 1.0) as f32;
+// batch rq4: novelty signal = mean rate of the novelty-readout cells (habituating, alpha'3-like), 1 at 40 Hz
+// batch rq4: surprise-gated active forgetting: the mean rate of the surprise cells (1 at 40 Hz) feeds a slow trace
+// (resetTau); above resetThr it speeds up the relaxation of every plastic synapse towards its birth weight
+let reset_extra = if net.use_cmp && !net.surp_cells.is_empty() && p.reset_gain > 0.0 {
+let sig = (net.surp_cells.iter().map(|&i| st.cnt[i] as f32).sum::<f32>() / net.surp_cells.len() as f32 / (dt as f32 * 40.0)).clamp(0.0, 1.0);
+st.surp_tr += (sig - st.surp_tr) * (dt / p.reset_tau.max(0.1)) as f32;
+((st.surp_tr - p.reset_thr as f32).max(0.0) * p.reset_gain as f32 * dt as f32).min(1.0)
+} else { 0.0 };
+let nov_sig = if net.use_cmp && !net.nov_cells.is_empty() {
+(net.nov_cells.iter().map(|&i| st.cnt[i] as f32).sum::<f32>() / net.nov_cells.len() as f32 / (dt as f32 * 40.0)).clamp(0.0, 1.0)
+} else { 0.0 };
 let cov = p.cov_trace;
 
 if norm_mode {
@@ -689,7 +940,9 @@ continue;
 let k = net.plastic[q];
 let pi = net.pre[k];
 let po = net.col[k];
-let post_term = if cov {
+let post_term = if p.elig_pre_only {
+1.0f32
+} else if cov {
 (st.cnt[po] as f32) * inv_k - st.avg[po]
 } else {
 (st.cnt[po] as f32) * inv_k
@@ -729,8 +982,10 @@ delta += lr_slow * e_slow;
 }
 }
 if delta != 0.0 {
-let near = if meals { 1.0 } else { net.da_near[po] };
-wf = sg * (wf.abs() + delta * near).clamp(0.0, 2047.0);
+let near = if meals { 1.0 } else if net.da_gain.is_empty() { net.da_near[po] } else { (net.da_gain[po] * net.da_near[po]).min(1.0) };
+let ch = delta * near * net.dsg.get(po).copied().unwrap_or(1.0);
+let ch = if p.ltd_only && ch > 0.0 { 0.0 } else { ch };
+wf = sg * (wf.abs() + ch).clamp(0.0, 2047.0);
 }
 if eta != 0.0 {
 wf += (net.w0[k] - wf) * rel;
@@ -750,13 +1005,19 @@ continue;
 let k = net.plastic[q];
 let pi = net.pre[k];
 let po = net.col[k];
-let post_term = if cov {
+let post_term = if p.elig_pre_only {
+1.0f32
+} else if cov {
 (st.cnt[po] as f32) * inv_k - st.avg[po]
 } else {
 (st.cnt[po] as f32) * inv_k
 };
 let coact = ((st.prev[pi] + st.cnt[pi]) as f32) * inv_k * post_term;
-let e = net.elig[q] * dec + coact;
+let (dec_q, coact_q) = if net.use_cmp {
+let ct = net.cmp_tau[po];
+(if ct > 0.0 { (-dt / ct as f64).jexp() as f32 } else { dec }, match net.cmp_gate[po] { 0 => coact, 1 => coact * eat_gate, _ => coact * eat_gate * nov_sig })
+} else { (dec, coact) };
+let e = net.elig[q] * dec_q + coact_q;
 net.elig[q] = e;
 let mut e_slow = 0.0f32;
 if slow_active {
@@ -770,17 +1031,24 @@ let mut wf = net.wf[k];
 let sg = if net.w0[k] < 0.0 { -1.0f32 } else { 1.0f32 };
 let mut delta = 0.0f32;
 if lr != 0.0 && e.abs() > 1e-7 {
-delta += lr * e;
+delta += lr * e * if net.use_cmp { net.cmp_eta[po] } else { 1.0 };
 }
 if lr_slow != 0.0 && e_slow.abs() > 1e-7 {
 delta += lr_slow * e_slow;
 }
 if delta != 0.0 {
-let near = if meals { 1.0 } else { net.da_near[po] };
-wf = sg * (wf.abs() + delta * near).clamp(0.0, 2047.0);
+let near = if meals { 1.0 } else if net.da_gain.is_empty() { net.da_near[po] } else { (net.da_gain[po] * net.da_near[po]).min(1.0) };
+let ch = delta * near * net.dsg.get(po).copied().unwrap_or(1.0);
+let ch = if p.ltd_only && ch > 0.0 && !(net.use_cmp && net.cmp_bidir[po] != 0) { 0.0 } else { ch };
+wf = sg * (wf.abs() + ch).clamp(0.0, 2047.0);
+}
+if net.use_cmp && net.cmp_hab[po] > 0.0 {
+// habituation: repeated presynaptic activity depresses the synapse whatever the dopamine (repetition suppression)
+wf = sg * (wf.abs() - net.cmp_hab[po] * coact * dt as f32 * 100.0).max(0.0);
 }
 if eta != 0.0 {
-wf += (net.w0[k] - wf) * rel;
+let rq = (if net.use_cmp && net.cmp_relax[po] > 0.0 { (dt / net.cmp_relax[po] as f64) as f32 } else { rel } + reset_extra).min(1.0);
+wf += (net.w0[k] - wf) * rq;
 }
 net.wf[k] = wf;
 let wi = wf.round() as i16;
@@ -790,6 +1058,32 @@ tis.syn.w[net.tis[k]] = wi;
 }
 }
 }
+} else if net.use_cmp && !net.plastic.is_empty() {
+    // Keep non-dopamine habituation (`cmp_hab`) active under both `--learning-off` (`learn_scale == 0`)
+    // and early-freeze (`learn_freeze_at`, where `eta == eta_slow == 0`), so controls isolate DA/Hebbian learning.
+    let cov = p.cov_trace;
+    for q in 0..net.plastic.len() {
+        let k = net.plastic[q];
+        let po = net.col[k];
+        if net.cmp_hab[po] <= 0.0 { continue; }
+        let pi = net.pre[k];
+        let post_term = if p.elig_pre_only {
+            1.0f32
+        } else if cov {
+            (st.cnt[po] as f32) * inv_k - st.avg[po]
+        } else {
+            (st.cnt[po] as f32) * inv_k
+        };
+        let coact = ((st.prev[pi] + st.cnt[pi]) as f32) * inv_k * post_term;
+        let sg = if net.w0[k] < 0.0 { -1.0f32 } else { 1.0f32 };
+        let wf = sg * (net.wf[k].abs() - net.cmp_hab[po] * coact * dt as f32 * 100.0).max(0.0);
+        net.wf[k] = wf;
+        let wi = wf.round() as i16;
+        if wi != net.w[k] {
+            net.w[k] = wi;
+            tis.syn.w[net.tis[k]] = wi;
+        }
+    }
 }
 st.prev.copy_from_slice(&st.cnt);
 sp
@@ -1004,5 +1298,81 @@ mod wm_tests {
             run_brain(&mut net, &mut st, &mut t, &mut rt, &inp, cfg, 0.0, DT, &p);
         }
         assert!(st.islow[h0] > islow_peak * 0.4, "islow decayed too fast after 5s with tau=10s: {} vs peak {}", st.islow[h0], islow_peak);
+    }
+
+    #[test]
+    fn cmp_hab_stays_active_when_learning_off_or_frozen() {
+        let run = |learn_scale: f64, eta: f64, eta_slow: f64| -> (f32, f32, f32, f32) {
+            let mut t = Tissue::new();
+            t.set_k(TAG_K);
+            let s0 = mk_cell(&mut t, 1, 23, 1024, 0);
+            let h_hab = mk_cell(&mut t, 0, -1, 300, 1);
+            let h_ctrl = mk_cell(&mut t, 0, -1, 300, 2);
+            t.cmp_hab[h_hab] = 0.5;
+            t.cmp_hab[h_ctrl] = 0.0;
+            let k_hab = t.syn.pre.len();
+            t.add_syn(s0, h_hab, 600, 1, 1, -1, -1);
+            let k_ctrl = t.syn.pre.len();
+            t.add_syn(s0, h_ctrl, 600, 1, 1, -1, -1);
+            let mut p = Params::default();
+            p.learn_scale = learn_scale;
+            p.elig_pre_only = true;
+            let mut net = compile_net(&t, &p);
+            let mut st = new_net_state(&net, 7);
+            let mut rt = BrainRuntime::default();
+            let cfg = PlasticityCfg { eta, eta_slow, eta_hebb: 0.0, wm_tau: 0.0, wm_gain: 0.0 };
+            let mut inp = [0.0f64; NIN];
+            inp[23] = 0.8;
+            for _ in 0..30 {
+                run_brain(&mut net, &mut st, &mut t, &mut rt, &inp, cfg, -5.0, DT, &p);
+            }
+            let qi_hab = net.tis.iter().position(|&tk| tk == k_hab).unwrap();
+            let qi_ctrl = net.tis.iter().position(|&tk| tk == k_ctrl).unwrap();
+            (net.w0[qi_hab], net.wf[qi_hab], net.w0[qi_ctrl], net.wf[qi_ctrl])
+        };
+        // Case 1: learning_off (learn_scale = 0.0, nonzero eta/eta_slow & DA)
+        let (w0_h, wf_h, w0_c, wf_c) = run(0.0, 0.05, 0.05);
+        assert!(wf_h < w0_h - 1.0, "OFF: cmp_hab synapse must depress ({} -> {})", w0_h, wf_h);
+        assert!((wf_c - w0_c).abs() < 1e-6, "OFF: non-habituating synapse must stay unchanged ({} -> {})", w0_c, wf_c);
+        // Case 2: frozen-early (learn_scale > 0, eta = eta_slow = 0, nonzero DA)
+        let (w0_h2, wf_h2, w0_c2, wf_c2) = run(4000.0, 0.0, 0.0);
+        assert!(wf_h2 < w0_h2 - 1.0, "FRZ: cmp_hab synapse must depress ({} -> {})", w0_h2, wf_h2);
+        assert!((wf_c2 - w0_c2).abs() < 1e-6, "FRZ: non-habituating synapse must stay unchanged ({} -> {})", w0_c2, wf_c2);
+    }
+}
+
+#[cfg(test)]
+mod bac_tests {
+    use super::*;
+    use crate::params::{DT, TAG_K};
+    use crate::tissue::CellInit;
+    fn mk(t: &mut Tissue, role: u8, io: i32, thr: i16) -> usize {
+        let mut c = CellInit::default_cell(); c.role = role; c.io = io; c.thr = thr; c.mode = if role == 1 { 1 } else { 0 }; c.tx = 1; c.cyc = 0; t.add_cell(c)
+    }
+    /// batch rq4: BAC firing in the two-compartment integer LIF cell: soma input alone gives single spikes, tuft input
+    /// alone (below twice the plateau threshold) nothing, both together plateaus and bursts (more spikes)
+    #[test]
+    fn bac_firing_coincidence_gives_bursts() {
+        let run = |soma: f64, tuft: f64| -> (u32, u32) {
+            let mut t = Tissue::new(); t.set_k(TAG_K);
+            let s1 = mk(&mut t, 1, 23, 1024); let s2 = mk(&mut t, 1, 24, 1024); let pc = mk(&mut t, 0, -1, 900);
+            t.ap_thr[pc] = 1500; t.ap_leak[pc] = 4; t.ap_cpl[pc] = 9; t.ap_win[pc] = 6; t.ap_len[pc] = 9; t.ap_drive[pc] = 400;
+            t.add_syn(s1, pc, 700, 1, 0, -1, -1);
+            t.add_syn(s2, pc, 900, 1, 0, -1, -1); *t.syn.ap.last_mut().unwrap() = 1;
+            let p = Params::default();
+            let mut net = compile_net(&t, &p); let mut st = new_net_state(&net, 3); let mut rt = BrainRuntime::default();
+            let cfg = PlasticityCfg { eta: 0.0, eta_slow: 0.0, eta_hebb: 0.0, wm_tau: 0.0, wm_gain: 0.0 };
+            let mut inp = [0.0f64; NIN]; inp[23] = soma; inp[24] = tuft;
+            let mut spikes = 0u32;
+            for _ in 0..300 { run_brain(&mut net, &mut st, &mut t, &mut rt, &inp, cfg, 0.0, DT, &p); spikes += st.cnt[pc] as u32; }
+            (spikes, st.ap_count.get(pc).copied().unwrap_or(0))
+        };
+        let (s_soma, p_soma) = run(0.15, 0.0);
+        let (s_tuft, p_tuft) = run(0.0, 0.3);
+        let (s_both, p_both) = run(0.15, 0.3);
+        eprintln!("BAC: soma only {} spikes ({} plateaus), tuft only {} spikes ({} plateaus), both {} spikes ({} plateaus)", s_soma, p_soma, s_tuft, p_tuft, s_both, p_both);
+        assert!(s_tuft * 5 < s_soma.max(1), "tuft alone should barely drive the soma");
+        assert!(p_both > p_soma, "coincidence should trigger plateaus");
+        assert!(s_both as f64 > 1.3 * s_soma as f64, "plateaus should turn single spikes into bursts");
     }
 }

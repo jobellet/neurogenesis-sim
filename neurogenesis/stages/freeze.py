@@ -61,8 +61,13 @@ def freeze(tissue: Tissue, dale: bool = False) -> SNNNetwork:
 
 
 def develop(project: Dict[str, Any], genome: Dict[str, Any], seed: int, dale: bool = False) -> SNNNetwork:
-    """Runs a Project's schedule (`run_schedule`) and freezes the final tissue."""
-    return freeze(run_schedule(project, genome, seed), dale=dale)
+    """Runs a Project's schedule (`run_schedule`) and freezes the final tissue. A neuron model other than `lif_int` is named
+    in the network's `special`."""
+    net = freeze(run_schedule(project, genome, seed), dale=dale)
+    model = project.get("neuron_model") or "lif_int"
+    if model != "lif_int":
+        net.special["neuron model"] = f"{model!r}, not the integer LIF neuron"
+    return net
 
 
 @register_stage("freeze")

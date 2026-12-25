@@ -9,8 +9,9 @@ filtered batch by batch; edges are kept only between selected neurons and summed
 O(selected neurons + selected edges). The cost of the network is printed before it is allocated.
 
 Coordinates (I3): x = mirror(raw * voxel_size + origin) from the manifest's `units` (space units, e.g. micrometres),
-so soma distances set conduction delays: delay = round(distance / conduction_velocity) ticks, clipped to [1, 31] with
-a counted warning (kernel limit until multi-word spike histories, K4).
+so soma distances set conduction delays: delay = round(distance / conduction_velocity) ticks, clipped to [1,
+`max_delay`] (default: the storage bound of 255 ticks) with a counted warning. A spike history longer than 31 ticks
+costs one more 32-bit word per neuron for each further 32 ticks.
 
 Weights (I4): |w| = map(synapse count) with `weight_map` {"kind": "linear", "gain"} (gain x count), {"kind": "hill",
 "w_max", "k", "n"} (w_max c^n / (k^n + c^n)) or {"kind": "log", "gain"} (gain log(1 + c)); values may be `Param`s;
@@ -28,10 +29,9 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 import numpy as np
 
 from ..params import resolve
-from ..tissue import SparseConnectivity, Tissue
+from ..tissue import SparseConnectivity, Tissue, effective_max_delay
 from .catalogue import DataError, data_dir, load_manifest
 
-MAX_DELAY = 31
 NUMERIC = ("id", "x", "y", "z", "pre", "post", "count")
 
 
@@ -156,7 +156,8 @@ def _match(values: np.ndarray, wanted) -> np.ndarray:
 def import_connectome(ref, directory: Optional[Union[str, Path]] = None, filters: Optional[Dict[str, Any]] = None,
                       weight_map: Optional[Dict[str, Any]] = None, transmitter_signs: Optional[Dict[str, int]] = None,
                       profile=None, conduction_velocity: float = 1.0, w_clip: int = 512, chunk_rows: int = 1 << 16,
-                      genome: Optional[Dict[str, Any]] = None, log: Callable[[str], None] = print
+                      genome: Optional[Dict[str, Any]] = None, log: Callable[[str], None] = print,
+                      max_delay: Optional[int] = None
                       ) -> Tuple[Tissue, Dict[str, Any]]:
     """Imports the selected sub-circuit of a dataset (manifest id, path or dict) as a Tissue; see the module doc.
     `directory`: where the files are (default: the fetch cache for this dataset). Returns (tissue, info)."""
@@ -237,11 +238,12 @@ def import_connectome(ref, directory: Optional[Union[str, Path]] = None, filters
     w = map_weights(total, weight_map, genome, w_clip) * np.where(signs[pre] < 0, -1, 1).astype(np.int32)
     dist = np.linalg.norm(pos[post] - pos[pre], axis=1) if E else np.zeros(0)
     delay = np.round(dist / float(conduction_velocity)).astype(np.int64)
-    n_clip = int(np.sum(delay > MAX_DELAY))
+    max_d = effective_max_delay(max_delay)
+    n_clip = int(np.sum(delay > max_d))
     if n_clip:
-        warnings.warn(f"import_connectome: {n_clip} synapses clipped to maximum delay {MAX_DELAY} ticks (kernel limit)",
+        warnings.warn(f"import_connectome: {n_clip} synapses clipped to maximum delay {max_d} ticks (max_delay)",
                       UserWarning, stacklevel=2)
-    t.connectivity = SparseConnectivity(pre, post, w.astype(np.int32), np.clip(delay, 1, MAX_DELAY).astype(np.int32))
+    t.connectivity = SparseConnectivity(pre, post, w.astype(np.int32), np.clip(delay, 1, max_d).astype(np.int32))
     info = dict(dataset=m["id"], title=m.get("title", ""), license=m["license"], citation=m.get("citation", ""),
                 source_ids=ids, type_names=type_names.tolist(), region_names=region_names.tolist(),
                 synapse_counts=total, delays_clipped=n_clip, filters=filters)

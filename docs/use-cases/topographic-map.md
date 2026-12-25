@@ -30,6 +30,9 @@ stimulus at corner (1, 1): 7 map neurons fire, spike-weighted mean u of the map 
 ```
 In this simulation, opposite corners of the sheet drive opposite sides of the map.
 
+**See it.** [Open the grown network in the 3D viewer](../_static/viewer/index.html?network=../networks/topographic_map.json) (nothing to install; the sensors
+are 20 Hz Poisson drivers there). Drag to turn it, click a neuron to inspect or stimulate it.
+
 **Going further.**
 - Make `sigma`, `B` and `c` genes (`guidance_genes("sensor", "map")`) and evolve them for topographic precision
   across development seeds ({doc}`../tutorials/genomes-evolution`).

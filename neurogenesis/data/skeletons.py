@@ -98,8 +98,6 @@ def import_connectome_skeletons(source: Union[str, Path], source_ids: Sequence[i
                                 compartment_map: Optional[Dict[int, int]] = None) -> ArborStore:
     """Loads SWC files for the given `source_ids`, assigns `cell` index matching the tissue's neuron order."""
     source_path = Path(source)
-    units = units or {}
-    
     stores = []
     
     is_zip = source_path.is_file() and source_path.suffix.lower() == '.zip'
@@ -125,6 +123,14 @@ def import_connectome_skeletons(source: Union[str, Path], source_ids: Sequence[i
                 stores.append(ArborStore())
                 
     merged = ArborStore.concatenate(stores)
+    return finish_skeletons(merged, units, compartment_map, rdp_tolerance, max_nodes_per_cell)
+
+
+def finish_skeletons(merged: ArborStore, units: Optional[Dict[str, Any]] = None, compartment_map: Optional[Dict[int, int]] = None,
+                     rdp_tolerance: float = 0.0, max_nodes_per_cell: Optional[int] = None) -> ArborStore:
+    """Moves arbors into the toolbox frame (`transform_positions`; radii are scaled by the mean voxel size), renames
+    compartments and simplifies: the last steps of every skeleton import."""
+    units = units or {}
     if merged.n_nodes == 0:
         return merged
         

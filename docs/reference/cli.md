@@ -10,13 +10,14 @@
 | `export-presets` | three preset networks for the viewer | `--out-dir` |
 | `estimate` | memory and time per neuron model; with `--project`, of a development schedule stage by stage | `--neurons --synapses-per-neuron --seconds --model (repeatable) --project --no-calibrate` |
 | `fit` | fit a Project's `Fit` params to data targets (CMA-ES) | `--project --targets --seeds --iterations --seed --out` |
+| `study check` / `pilot` / `fit` / `test` / `log` | check the plan of a study; try its fit on other seeds; fit; measure the held-out targets once per version of the plan; list the runs (exit 1 when the plan or a rule stops it) | `study.json`, `pilot: --seeds --iterations`, `fit, test: --exploratory` |
 | `validate` | rerun a module's validation assays (exit 1 on failure) | `module.json --assays` |
 | `install` | install a module into the local catalogue | `module.json --catalogue --force` |
 | `modules` | list installed modules | `--catalogue` |
 | `data info` / `data fetch` | dataset size, license, citation; resumable, checksum-verified download | `dataset --manifest --target --yes` |
 | `profile check` / `profile show` / `profile report` | check that every parameter of a profile has a status and a source (exit 1 on failure); list parameters with their status; what a project's parameters rest on (`metadata.profiles`, genes, `Fit`) | `profiles --all --online`, `project` |
 | `ui-schema` | export the versioned UI schema JSON for the desktop apps | `--project --calibrated` |
-| `export` | write a network (JSON or NGB1) in another format; prints the export report | `network --format {sonata,nir} --out` |
+| `export` | write a simple spiking network (JSON or NGB1) in another format; prints the export report, or refuses and names the special features | `network --format {sonata,nir,pynn,neuroml} --out` |
 | `import` | read a network from another format into network JSON | `path --format {sonata,nir} --out` |
 | `share` | validate an experiment and export a `neurogenesis-card/1` bundle | `--project --genome --targets --orcid --doi --author --name --out` |
 

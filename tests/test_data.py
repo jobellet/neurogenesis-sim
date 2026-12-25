@@ -180,12 +180,16 @@ def test_coordinates_bbox_and_delay_clipping(tmp_path):
                                [[-2.0, 2.0, 3.0]])
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter("always")
-        t, info = import_connectome(tmp_path / "toy.json", directory=tmp_path, conduction_velocity=1.0, log=lambda s: None)
+        t, info = import_connectome(tmp_path / "toy.json", directory=tmp_path, conduction_velocity=1.0, log=lambda s: None,
+                                    max_delay=31)
     np.testing.assert_allclose(t.positions[info["source_ids"].tolist().index(102)], [11.0, 0, 0])
     d = dict(zip(zip(info["source_ids"][t.connectivity.pre].tolist(), info["source_ids"][t.connectivity.post].tolist()),
                  t.connectivity.delay.tolist()))
     assert d[(101, 102)] == 10 and d[(105, 101)] == 31 and info["delays_clipped"] == 1
     assert any("clipped" in str(x.message) for x in w)
+    t, info = import_connectome(tmp_path / "toy.json", directory=tmp_path, log=lambda s: None,
+                                conduction_velocity=5.0)       # no limit at 31 (K4b)
+    assert info["delays_clipped"] == 0 and t.connectivity.delay.max() > 31
     t, info = import_connectome(tmp_path / "toy.json", directory=tmp_path, log=lambda s: None,
                                 filters={"bbox": [[0, -1, -1], [20, 20, 20]]})
     assert 105 not in info["source_ids"].tolist()

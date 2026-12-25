@@ -9,6 +9,7 @@ Usage:
   python -m neurogenesis estimate --project project.json
   python -m neurogenesis fit --project project.json --targets targets.json --out genome.json
   python -m neurogenesis validate module.json
+  python -m neurogenesis study check study.json
   python -m neurogenesis install module.json
   python -m neurogenesis data fetch <dataset_id> --target <dir>
   python -m neurogenesis profile check --all
@@ -188,6 +189,43 @@ def cmd_validate(args: argparse.Namespace) -> None:
         raise SystemExit(1)
 
 
+def cmd_study(args: argparse.Namespace) -> None:
+    """Checks and runs a study file (docs/tutorials/studies.md); exit status 1 when the plan or a rule stops it."""
+    from .fitting import HeldOutError
+    from .study import Study, StudyError, format_test
+    progress = lambda h: print(f"  iteration {h['iteration']:3d}  best loss {h['best']:.4g}")
+    try:
+        study = Study.load(args.study)
+        if args.study_command == "check":
+            problems, notices = study.check()
+            committed, why = study._committed()
+            for x in problems:
+                print(f"PROBLEM  {x}")
+            for x in notices + ([] if committed else why):
+                print(f"note     {x}")
+            print(f"{'FAIL' if problems else 'ok'}: {study.plan.get('id')}, version {study.plan.get('version')}, "
+                  f"{len(study.log())} runs so far")
+            if problems:
+                raise SystemExit(1)
+        elif args.study_command == "log":
+            for r in study.log():
+                print(f"{r['run']:4d}  {r['time']}  {r['kind']:6s} v{r['version']}  {r['mode']:12s} {r['status']:11s} "
+                      f"commit {(r['commit'] or '-')[:8]}  seeds {r['seeds']}  {json.dumps(r.get('result', r.get('error', '')))}")
+        elif args.study_command == "test":
+            print(format_test(study.test(exploratory=args.exploratory)))
+        else:
+            if args.study_command == "pilot":
+                r = study.pilot([int(s) for s in args.seeds.split(",")], args.iterations, progress)
+            else:
+                r = study.fit(exploratory=args.exploratory, progress=progress)
+            for k, v in r.values.items():
+                print(f"{k} = {v:.6g}")
+            print(f"loss {r.loss:.4g}; run {study.log()[-1]['run']} in {study.runs}")
+    except (StudyError, HeldOutError) as exc:
+        print(f"refused: {exc}")
+        raise SystemExit(1)
+
+
 def cmd_install(args: argparse.Namespace) -> None:
     from .modules.registry import install
     e = install(args.module, catalogue=args.catalogue, force=args.force)
@@ -216,9 +254,11 @@ def cmd_data(args: argparse.Namespace) -> None:
 
 def cmd_export(args: argparse.Namespace) -> None:
     """Write a network (JSON or NGB1) in another simulator's format, and print what was kept."""
-    from .interop import export_network
-    report = export_network(args.network, args.format, args.out)
-    print(report)
+    from .interop import NotSimpleError, export_network
+    try:
+        print(export_network(args.network, args.format, args.out))
+    except NotSimpleError as e:
+        raise SystemExit(f"not exported: {e}") from e
 
 
 def cmd_import(args: argparse.Namespace) -> None:
@@ -480,6 +520,22 @@ def main() -> None:
     p_val.add_argument("--assays", help="JSON list of assays to run instead of the module's own")
     p_val.set_defaults(func=cmd_validate)
 
+    p_stu = subparsers.add_parser("study", help="Studies: check a plan, run its fit and its one held-out test, show the log")
+    stu_sub = p_stu.add_subparsers(dest="study_command", required=True)
+    for name, text in (("check", "Check the plan: provenance, fit and test sets, seeds, hashes"),
+                       ("pilot", "Try the fit on seeds that are not used later"),
+                       ("fit", "Fit to the fit set (the plan must be committed)"),
+                       ("test", "Measure the held-out targets, once per version of the plan"),
+                       ("log", "List the runs")):
+        q = stu_sub.add_parser(name, help=text)
+        q.add_argument("study", help="study JSON")
+        if name == "pilot":
+            q.add_argument("--seeds", required=True, help="development seeds (comma-separated)")
+            q.add_argument("--iterations", type=int, help="default: as in the plan")
+        if name in ("fit", "test"):
+            q.add_argument("--exploratory", action="store_true", help="run without a committed plan; the result is marked")
+        q.set_defaults(func=cmd_study)
+
     p_ins = subparsers.add_parser("install", help="Install a module into the local catalogue")
     p_ins.add_argument("module", help="module JSON")
     p_ins.add_argument("--catalogue", help="catalogue directory (default $NEUROGENESIS_MODULES or ~/.cache/neurogenesis/modules)")
@@ -523,7 +579,7 @@ def main() -> None:
 
     # Subcommands: export / import (roadmap phase J)
     from .interop import formats
-    p_exp = subparsers.add_parser("export", help="Write a network in another simulator's format (e.g. SONATA)")
+    p_exp = subparsers.add_parser("export", help="Write a simple spiking network in another simulator's format (e.g. SONATA)")
     p_exp.add_argument("network", help="network JSON or NGB1 file")
     p_exp.add_argument("--format", required=True, choices=formats())
     p_exp.add_argument("--out", required=True, help="output path (a directory for SONATA)")
@@ -540,7 +596,7 @@ def main() -> None:
     p_share.add_argument("--genome", default=None, help="Path to genome JSON file or JSON string")
     p_share.add_argument("--targets", default=None, help="Path to targets JSON file or JSON string")
     p_share.add_argument("--orcid", required=True, help="Author ORCID (e.g. 0000-0002-1825-0097)")
-    p_share.add_argument("--doi", default=None, help="Paper DOI (e.g. 10.1101/2026.01.01.123456)")
+    p_share.add_argument("--doi", default=None, help="Paper DOI (10.xxxx/...)")
     p_share.add_argument("--author", required=True, help="Author name")
     p_share.add_argument("--name", default=None, help="Circuit card ID (slug)")
     p_share.add_argument("--out", default=None, help="Output card JSON path (default: <name>.card.json)")

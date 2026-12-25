@@ -19,7 +19,7 @@ from neurogenesis.tissue import effective_max_delay as effective_max_delay_
 from neurogenesis.tissue import Tissue, SparseConnectivity
 from neurogenesis.params import resolve
 from neurogenesis.spatial import CellList
-from neurogenesis.development.rules import RULES, GuidanceContext, WeightContext
+from neurogenesis.development.rules import RULES, GuidanceContext, WeightContext, apply_pair_rules
 from neurogenesis.stages.connectivity import (
     _normalize_proj_key,
     _get_guidance,
@@ -335,28 +335,8 @@ def grow_axons_streaming(
                     continue
                 p_sparse = p0 * np.exp(-(dists ** 2) / (2 * sigma ** 2))
 
-                for r in p_prob_rules:
-                    if r == "identity_expression":
-                        if ctx.identity_src is not None and "type_s" in ctx.gd:
-                            factor = np.clip(np.asarray(ctx.gd["type_s"], float)[ctx.identity_src], 0.0, 1.0)
-                            p_sparse = p_sparse * factor[pre_idx]
-                    elif r == "no_autapse":
-                        if ctx.src == ctx.dst:
-                            global_pre = chunk_src_indices[pre_idx]
-                            global_post = dst_indices[post_idx]
-                            mask = global_pre != global_post
-                            pre_idx = pre_idx[mask]
-                            post_idx = post_idx[mask]
-                            p_sparse = p_sparse[mask]
-                    elif r == "source_sign":
-                        if ctx.gd.get("source") in ("exc", "inh"):
-                            is_inh = (ctx.gd["source"] == "inh")
-                            mask = (ctx.inhibitory_src[pre_idx] == is_inh)
-                            p_sparse = p_sparse * mask
-                    elif r in RULES["probability"]:
-                        raise NotImplementedError(f"Probability rule '{r}' is not supported in streaming sparse guidance.")
-                    else:
-                        raise ValueError(f"Unknown probability rule: {r!r}")
+                ctx.id_src, ctx.id_dst = chunk_src_indices, dst_indices
+                pre_idx, post_idx, p_sparse = apply_pair_rules(p_prob_rules, ctx, pre_idx, post_idx, p_sparse)
 
                 formed = rng.random(len(p_sparse)) < p_sparse
                 edges_pre = pre_idx[formed]

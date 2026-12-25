@@ -137,6 +137,9 @@ python -m neurogenesis fit --project project.json --targets targets.json --seeds
 # Re-run a module's validation assays (exits 1 if any assay fails)
 python -m neurogenesis validate module.json
 
+# Check the plan of a study; `pilot`, `fit`, `test` and `log` are in the tutorial on studies
+python -m neurogenesis study check examples/studies/division_rounds/study.json
+
 # Install a module into the local catalogue (~/.cache/neurogenesis/modules) and list installed modules
 python -m neurogenesis install module.json
 python -m neurogenesis modules

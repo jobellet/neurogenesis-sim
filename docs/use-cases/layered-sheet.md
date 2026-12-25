@@ -29,6 +29,9 @@ Delay distribution: min=1, max=20, mean=6.79
 ```
 This produces `project.json` (Project schema), `network.json` (for the 3D viewer), and `stats.json`.
 
+[Open the grown network in the 3D viewer](../_static/viewer/index.html?network=../networks/layered_sheet.json). The cells have a refractory period of 10 ms there: the
+example is about anatomy, and its bare network fires at more than 900 Hz.
+
 ```{figure} ../_static/media/layered_sheet_stages.gif
 :width: 75%
 :class: gif-demo

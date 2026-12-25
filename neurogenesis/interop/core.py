@@ -3,6 +3,11 @@
 A format module registers itself with `register_format(name, export=..., import_=..., extra=...)`. Exporters return an
 `ExportReport` saying which network fields were written exactly, which were approximated (and how), and which were
 dropped, so that a user always knows what the file in another simulator's format still means.
+
+Only simple spiking networks are exported: point neurons (integer LIF), Poisson and burster drivers, and synapses with one
+signed weight and one delay. A network with anything else (3D dendrites, conductance synapses, another neuron model, an
+h-current ...) is refused with `NotSimpleError`: these are functions of this toolbox, and a file without them would be
+another model under the same name.
 """
 from __future__ import annotations
 
@@ -18,7 +23,21 @@ _FORMATS: Dict[str, dict] = {}
 _BUILTIN = {
     "sonata": "neurogenesis.interop.sonata",
     "nir": "neurogenesis.interop.nir",
+    "pynn": "neurogenesis.interop.pynn",
+    "neuroml": "neurogenesis.interop.neuroml",
 }
+
+
+class NotSimpleError(ValueError):
+    """The network uses features of this toolbox that a simple spiking network does not have."""
+
+
+def require_simple(net: SNNNetwork) -> None:
+    """Raise `NotSimpleError`, naming each special feature, unless `net` is a simple spiking network."""
+    special = net.special_features()
+    if special:
+        raise NotSimpleError("only simple spiking networks (point LIF neurons, one weight and delay per synapse) can be "
+                             "exported; this one has " + "; ".join(f"{k} ({v})" for k, v in special.items()))
 
 
 @dataclass
@@ -75,11 +94,15 @@ def as_network(net: Union[SNNNetwork, str, Path]) -> SNNNetwork:
 
 
 def export_network(net: Union[SNNNetwork, str, Path], fmt: str, path: Union[str, Path], **opts) -> ExportReport:
-    """Write a network in format `fmt` to `path`; returns what was kept, approximated and dropped."""
+    """Write a simple spiking network in format `fmt` to `path`; returns what was kept, approximated and dropped. Raises
+    `NotSimpleError`, and writes nothing, for a network with special features. An NGB1 file cannot name them, so export the
+    network itself or its JSON file when it may have some."""
     f = _format(fmt)
     if f["export"] is None:
         raise ValueError(f"format {fmt!r} cannot be written")
-    return f["export"](as_network(net), Path(path), **opts)
+    net = as_network(net)
+    require_simple(net)
+    return f["export"](net, Path(path), **opts)
 
 
 def import_network(fmt: str, path: Union[str, Path], **opts) -> SNNNetwork:
